@@ -147,6 +147,8 @@
     fill($('#art-grid'), art, 'Digital artwork');
     fill($('#gang-grid'), gang, 'Puzzle Gang piece');
     watch();
+    // deep links from the flower pot (#glass, #art) land after the beds grow
+    if (location.hash) { const t = document.getElementById(location.hash.slice(1)); t && t.scrollIntoView(); }
   });
 
   /* ---------- nav: current stake + snail ---------- */
