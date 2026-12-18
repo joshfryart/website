@@ -178,3 +178,18 @@ h1 span{display:block;color:var(--bloom);margin-left:.35em;padding-bottom:.12em}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* ---------- shop ---------- */
+.sshop{--c:var(--marigold);--r:3deg}
+.shop-design{font:400 clamp(1.6rem,4vw,2.4rem)/1 var(--head);color:var(--marigold);margin:2.5rem 0 1rem}
+.shop-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:1.25rem}
+.shop-item{background:var(--bed-3);border-radius:1.25rem;padding:.9rem;display:flex;flex-direction:column;gap:.5rem}
+.shop-item img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.9rem}
+.shop-item h4{margin:.25rem 0 0;font:600 1.15rem/1.2 var(--body)}
+.shop-item p{margin:0;color:var(--text-soft);font-size:.95rem}
+.shop-item .shop-meta{font-size:.85rem}
+.shop-item .btn{margin-top:auto;text-align:center}
+.shop-sold{margin-top:auto;text-align:center;font:600 1rem/1 var(--body);padding:.95rem;border-radius:999px;border:2px dashed var(--text-soft);color:var(--text-soft)}
+.is-sold img{filter:saturate(.4) brightness(.8)}
+[hidden]{display:none!important}
+.plot-shop h2 span{color:var(--marigold)}
