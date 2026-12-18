@@ -112,7 +112,7 @@ fun OrderDetailScreen(shop: Shop, bus: Bus, start: Order, back: () -> Unit) {
         o.items.forEach { Text(it) }
         Text("Total ${money(o.amountTotal, o.currency)}  (shipping ${money(o.shippingCost, o.currency)}" +
             (if (o.discount > 0) ", discount -${money(o.discount, o.currency)}" else "") + ")")
-        if (o.fee != null) Text("Stripe fee ${money(o.fee, o.currency)} · you get ${money(o.net ?: 0, o.currency)}")
+        o.fee?.let { fee -> Text("Stripe fee ${money(fee, o.currency)} · you get ${money(o.net ?: 0, o.currency)}") }
         if (o.refunded > 0) Text("Refunded ${money(o.refunded, o.currency)}")
 
         Section("Ship to")
