@@ -130,6 +130,7 @@ class Shop(private val ctx: Context, val settings: Settings) {
 
     /** Rebuild shop.json from Stripe and commit it, only if listings changed. Returns true when committed. */
     suspend fun publish(products: List<Product>? = null): Boolean {
+        if (settings.demo) return false
         val list = (products ?: stripe.products()).filter { it.active && it.visible && it.linkUrl.isNotEmpty() }
         val items = JSONArray()
         list.sortedWith(compareBy({ it.soldOut }, { it.design }, { it.sort }, { it.name })).forEach { p ->

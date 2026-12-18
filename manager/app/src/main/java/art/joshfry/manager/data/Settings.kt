@@ -26,7 +26,7 @@ class Settings(ctx: Context) {
     var siteUrl: String get() = s("siteUrl", "https://www.joshfry.art").trimEnd('/'); set(v) = put("siteUrl", v)
     var currency: String get() = s("currency", "cad").lowercase(); set(v) = put("currency", v.lowercase())
     /** Buyer-paid shipping per region, in cents. Blank = don't ship there. 0 = free. */
-    var shipCA: String get() = s("shipCA", "1500"); set(v) = put("shipCA", v)
+    var shipCA: String get() = s("shipCA", "15"); set(v) = put("shipCA", v)
     var shipUS: String get() = s("shipUS", ""); set(v) = put("shipUS", v)
     var shipIntl: String get() = s("shipIntl", ""); set(v) = put("shipIntl", v)
     /** Cached Stripe shipping-rate ids, keyed "region:amount:currency". */

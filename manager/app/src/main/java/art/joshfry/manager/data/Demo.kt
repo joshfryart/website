@@ -28,13 +28,13 @@ object Demo {
                 .put("link_url", "https://buy.stripe.com/demo$i").put("img", ""))
     }
 
-    private fun session(i: Int, name: String, city: String, item: String, amt: Long, shipped: String, refunded: Long = 0, disputed: Boolean = false) =
+    private fun session(i: Int, name: String, city: String, item0: String, amt: Long, shipped: String, refunded: Long = 0, disputed: Boolean = false) =
         JSONObject().put("id", "cs_demo$i").put("created", now - i * 86400L * 2).put("amount_total", amt).put("currency", "cad")
             .put("total_details", JSONObject().put("amount_shipping", 1500).put("amount_discount", 0))
             .put("customer_details", JSONObject().put("email", name.lowercase().replace(' ', '.') + "@example.com").put("name", name))
             .put("shipping_details", JSONObject().put("name", name).put("address", JSONObject()
                 .put("line1", "${12 + i * 7} Example St").put("city", city).put("state", "NB").put("postal_code", "E5K 1A1").put("country", "CA")))
-            .put("line_items", JSONObject().put("data", JSONArray().put(JSONObject().put("description", item).put("quantity", 1)
+            .put("line_items", JSONObject().put("data", JSONArray().put(JSONObject().put("description", item0.substringBefore(" ×")).put("quantity", 1)
                 .put("price", JSONObject().put("product", "prod_demo1")))))
             .put("payment_intent", JSONObject().put("id", "pi_demo$i").put("metadata", JSONObject().put("shipped_at", shipped).put("carrier", "Canada Post"))
                 .put("latest_charge", JSONObject().put("amount_refunded", refunded).put("disputed", disputed)
