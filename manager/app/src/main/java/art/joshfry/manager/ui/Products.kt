@@ -100,7 +100,7 @@ private fun ProductRow(shop: Shop, p: Product, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EditProductScreen(shop: Shop, bus: Bus, product: Product?, template: Product?, onDone: () -> Unit, onAnother: (Product) -> Unit) {
+fun EditProductScreen(shop: Shop, bus: Bus, product: Product?, template: Product?, initialPhotos: List<Uri>, onDone: () -> Unit, onAnother: (Product) -> Unit) {
     val ctx = LocalContext.current
     val w = remember { Work() }
     val scope = rememberCoroutineScope()
@@ -118,7 +118,7 @@ fun EditProductScreen(shop: Shop, bus: Bus, product: Product?, template: Product
     var tags by remember { mutableStateOf(start.tags) }
     var visible by remember { mutableStateOf(start.visible) }
     var kept by remember { mutableStateOf(if (product != null) start.imgPaths else emptyList()) }
-    val added = remember { mutableStateListOf<Uri>() }
+    val added = remember { mutableStateListOf<Uri>().apply { addAll(initialPhotos) } }
     var saved by remember { mutableStateOf(product) }
     var ask by remember { mutableStateOf<String?>(null) }
     var designs by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -132,7 +132,7 @@ fun EditProductScreen(shop: Shop, bus: Bus, product: Product?, template: Product
         val base = saved ?: start
         return base.copy(name = name.trim(), design = design.trim(), description = desc.trim(), amount = cents,
             currency = shop.settings.currency, kind = kind, stock = st, materials = materials.trim(), size = size.trim(),
-            tags = tags.trim(), visible = visible, imgPaths = kept, active = true)
+            tags = tags.trim(), visible = visible, imgPaths = kept, active = true, formula = start.formula)
     }
 
     fun save(relist: Boolean = false) {
@@ -147,6 +147,8 @@ fun EditProductScreen(shop: Shop, bus: Bus, product: Product?, template: Product
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         WorkBar(w)
+        if (saved == null && !visible) Text("Draft: hidden until you switch on Show in shop. Swap the mould preview for real photos of the painted piece first.", color = Sun)
+        if (start.formula.isNotBlank()) Text("Mould: ${start.formula}", style = MaterialTheme.typography.bodySmall)
         if (saved?.oversold == true) Text("This piece sold more times than stock. Refund the latest order.", color = MaterialTheme.colorScheme.error)
 
         Section("Photos")
@@ -194,7 +196,7 @@ fun EditProductScreen(shop: Shop, bus: Bus, product: Product?, template: Product
 
         saved?.let { s ->
             OutlinedButton(onClick = {
-                onAnother(Product(name = s.design.ifBlank { s.name }, design = s.design, description = "", amount = s.amount,
+                onAnother(Product(name = s.design.ifBlank { s.name }, design = s.design, formula = s.formula, description = "", amount = s.amount,
                     currency = s.currency, kind = s.kind, stock = s.stock, materials = s.materials, size = s.size, tags = s.tags))
             }, modifier = Modifier.fillMaxWidth()) { Text("List another from this design") }
             if (s.soldOut && s.active) OutlinedButton(onClick = { ask = "relist" }, modifier = Modifier.fillMaxWidth()) { Text("Relist (piece came back / made more)") }

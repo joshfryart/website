@@ -54,3 +54,14 @@ More → Shipping → set the Canada rate.
 GitHub Actions (`.github/workflows/manager-apk.yml`) builds on every push that touches `manager/`, and publishes the APK as a pre-release.
 
 The signing key `manager/signing/manager.jks` is committed so every build installs over the last one. It only proves "same app as before" for sideloading. To use a private key instead, add repo secrets and set `SIGNING_KEYSTORE`, `SIGNING_PASSWORD`, `SIGNING_ALIAS` in the workflow.
+
+## Moulds
+
+The **Moulds** tab opens the mould maker (moved here from the Mærie app; source in `manager/mould-src`, built page in `app/src/main/assets/mould/index.html`). Formula → Shape → Save:
+- **Save to phone**: insert STL, optional bottom half and post STLs, and a notes file, in Downloads › Shop moulds.
+- **Share**: send the files to your slicer or computer.
+- **Draft a shop piece**: returns the design name, formula and a 3D preview to the app as a hidden draft piece. Replace the preview with real photos of the painted pendant, set the price, then switch on Show in shop.
+
+The Moulds tab also lists every design in the shop with pieces, sold count and formula, and drafts another piece from any of them.
+
+Rebuild the page after editing `mould-src`: `cd manager && python3 mould-src/build.py mould-src/fonts app/src/main/assets/mould/index.html`

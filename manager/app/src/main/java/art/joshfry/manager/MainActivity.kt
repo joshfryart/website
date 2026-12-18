@@ -23,6 +23,7 @@ class MainActivity : FragmentActivity() {
         val start = intent?.getStringExtra("screen")
         unlocked.value = !settings.biometric
         setContent { App(shop, unlocked.value, ::unlock, start) }
+        if (start == "maker") startActivity(android.content.Intent(this, MouldActivity::class.java))
         if (!unlocked.value) unlock()
     }
 

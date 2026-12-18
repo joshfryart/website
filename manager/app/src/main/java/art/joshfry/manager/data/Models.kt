@@ -33,6 +33,8 @@ data class Product(
     val size: String = "",
     /** Mould design, e.g. "Spiral rose". Groups pieces in the shop. */
     val design: String = "",
+    /** Mould formula notes from the mould maker. Kept in Stripe metadata, not shown on the site. */
+    val formula: String = "",
 ) {
     val remaining: Int? get() = stock?.let { (it - sold).coerceAtLeast(0) }
     val soldOut: Boolean get() = remaining == 0 || (linkId.isNotEmpty() && !linkActive && stock != null && sold > 0)

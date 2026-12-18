@@ -23,7 +23,7 @@ object Demo {
             .put("id", "prod_demo$i").put("name", "$d, $c").put("description", desc).put("active", true)
             .put("default_price", JSONObject().put("id", "price_demo$i").put("unit_amount", if (d == "Sunflower") 4000 else 3500).put("currency", "cad"))
             .put("metadata", JSONObject().put("kind", "ONE_OFF").put("stock", "1").put("visible", if (i == 6) "false" else "true")
-                .put("design", d).put("materials", "Polymer clay, miniature and speed paints, satin varnish")
+                .put("design", d).put("formula", if (d == "Spiral rose") "r = cos(5/3 theta) | Disc" else "").put("materials", "Polymer clay, miniature and speed paints, satin varnish")
                 .put("size", "30 mm across").put("link_id", "plink_demo$i" + if (sold) "s" else "")
                 .put("link_url", "https://buy.stripe.com/demo$i").put("img", ""))
     }

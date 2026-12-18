@@ -103,6 +103,7 @@ class Stripe(private val key: String) {
             materials = m.optString("materials"),
             size = m.optString("size"),
             design = m.optString("design"),
+            formula = m.optString("formula"),
         )
     }
 
@@ -119,6 +120,7 @@ class Stripe(private val key: String) {
         "metadata[materials]" to p.materials.take(500),
         "metadata[size]" to p.size.take(500),
         "metadata[design]" to p.design.take(500),
+        "metadata[formula]" to p.formula.take(500),
     ) + extra
 
     private fun images(p: Product, site: String): Params =

@@ -20,7 +20,8 @@ sealed class Screen {
     data object Products : Screen()
     data object Orders : Screen()
     data object More : Screen()
-    data class EditProduct(val product: Product?, val template: Product? = null) : Screen()
+    data class EditProduct(val product: Product?, val template: Product? = null, val photos: List<android.net.Uri> = emptyList()) : Screen()
+    data object Moulds : Screen()
     data class OrderDetail(val order: Order) : Screen()
     data object Discounts : Screen()
     data object Settings : Screen()
@@ -55,6 +56,7 @@ fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit, start: String? = null
                     "pieces" -> tab(Screen.Products)
                     "orders" -> tab(Screen.Orders)
                     "more" -> tab(Screen.More)
+                    "moulds" -> tab(Screen.Moulds)
                     "shipping" -> { tab(Screen.More); go(Screen.Shipping) }
                     "discounts" -> { tab(Screen.More); go(Screen.Discounts) }
                     "settings" -> { tab(Screen.More); go(Screen.Settings) }
@@ -68,6 +70,7 @@ fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit, start: String? = null
                 Triple(Screen.Home, Icons.Default.Home, "Home"),
                 Triple(Screen.Products, Icons.Default.ShoppingCart, "Pieces"),
                 Triple(Screen.Orders, Icons.Default.LocalShipping, "Orders"),
+                Triple(Screen.Moulds, Icons.Default.Build, "Moulds"),
                 Triple(Screen.More, Icons.Default.Menu, "More"),
             )
             Scaffold(
@@ -103,7 +106,8 @@ fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit, start: String? = null
                         Screen.Products -> ProductsScreen(shop, bus, ::go)
                         Screen.Orders -> OrdersScreen(shop, bus, ::go)
                         Screen.More -> MoreScreen(shop, ::go)
-                        is Screen.EditProduct -> EditProductScreen(shop, bus, top.product, top.template, onDone = ::back,
+                        Screen.Moulds -> MouldsScreen(shop, bus, ::go)
+                        is Screen.EditProduct -> EditProductScreen(shop, bus, top.product, top.template, top.photos, onDone = ::back,
                             onAnother = { t -> back(); go(Screen.EditProduct(null, t)) })
                         is Screen.OrderDetail -> OrderDetailScreen(shop, bus, top.order, ::back)
                         Screen.Discounts -> DiscountsScreen(shop)
@@ -121,6 +125,7 @@ private fun title(s: Screen) = when (s) {
     Screen.Products -> "Pieces"
     Screen.Orders -> "Orders"
     Screen.More -> "More"
+    Screen.Moulds -> "Moulds"
     is Screen.EditProduct -> if (s.product == null) "New piece" else "Edit piece"
     is Screen.OrderDetail -> "Order"
     Screen.Discounts -> "Discount codes"
