@@ -209,6 +209,9 @@ fun SettingsScreen(shop: Shop, bus: Bus, onSaved: () -> Unit) {
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Save and test") }
         TextButton(onClick = onSaved) { Text("Done") }
+        OutlinedButton(onClick = {
+            s.stripeKey = "demo"; s.githubToken = "demo"; stripe = "demo"; gh = "demo"; bus.changed(); onSaved()
+        }, modifier = Modifier.fillMaxWidth()) { Text("Try demo mode (sample data, no accounts)") }
     }
 }
 

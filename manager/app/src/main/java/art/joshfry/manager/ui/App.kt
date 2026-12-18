@@ -32,7 +32,7 @@ class Bus { var version by mutableIntStateOf(0); fun changed() { version++ } }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit) {
+fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit, start: String? = null) {
     val scheme = darkColorScheme(primary = Pink, secondary = Sun, background = Leaf, surface = Color(0xFF16382A),
         surfaceVariant = Color(0xFF1F4634), onPrimary = Color.Black)
     MaterialTheme(colorScheme = scheme) {
@@ -50,6 +50,19 @@ fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit) {
             fun back() { if (stack.size > 1) stack.removeAt(stack.size - 1) }
             fun tab(s: Screen) { stack.clear(); stack.add(s) }
             BackHandler(enabled = stack.size > 1) { back() }
+            LaunchedEffect(start) {
+                when (start) {
+                    "pieces" -> tab(Screen.Products)
+                    "orders" -> tab(Screen.Orders)
+                    "more" -> tab(Screen.More)
+                    "shipping" -> { tab(Screen.More); go(Screen.Shipping) }
+                    "discounts" -> { tab(Screen.More); go(Screen.Discounts) }
+                    "settings" -> { tab(Screen.More); go(Screen.Settings) }
+                    "new" -> { tab(Screen.Products); go(Screen.EditProduct(null)) }
+                    "piece" -> runCatching { shop.stripe.products().first() }.getOrNull()?.let { tab(Screen.Products); go(Screen.EditProduct(it)) }
+                    "order" -> runCatching { shop.stripe.orders(null).first.first() }.getOrNull()?.let { tab(Screen.Orders); go(Screen.OrderDetail(it)) }
+                }
+            }
 
             val tabs = listOf(
                 Triple(Screen.Home, Icons.Default.Home, "Home"),
@@ -60,7 +73,9 @@ fun App(shop: Shop, unlocked: Boolean, unlock: () -> Unit) {
             Scaffold(
                 topBar = {
                     Column {
-                        if (shop.settings.testMode) Text("TEST MODE: no real money. Listings go to shop-test.json, not the live shop.",
+                        if (shop.settings.demo) Text("DEMO: sample data, nothing is saved. Add real keys in Settings.",
+                            Modifier.fillMaxWidth().background(Sun).padding(6.dp), color = Color.Black)
+                        else if (shop.settings.testMode) Text("TEST MODE: no real money. Listings go to shop-test.json, not the live shop.",
                             Modifier.fillMaxWidth().background(Sun).padding(6.dp), color = Color.Black)
                         TopAppBar(
                             title = { Text(title(top)) },

@@ -40,7 +40,8 @@ class Settings(ctx: Context) {
         parseMoney(shipIntl)?.let { add(Region("International", INTL, it)) }
     }
 
-    val testMode get() = stripeKey.contains("_test_")
+    val demo get() = stripeKey == "demo"
+    val testMode get() = stripeKey.contains("_test_") || demo
     /** Test-mode products go to a file the site never reads, so test items never show to buyers. */
     val shopFile get() = if (testMode) "shop-test.json" else "shop.json"
     val ready get() = stripeKey.isNotBlank() && githubToken.isNotBlank() && repo.contains('/')

@@ -18,8 +18,11 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         val settings = Settings(applicationContext)
         val shop = Shop(applicationContext, settings)
+        // Demo mode: sample data, nothing saved. Also used by CI to take screenshots.
+        if (intent?.getBooleanExtra("demo", false) == true) { settings.stripeKey = "demo"; settings.githubToken = "demo" }
+        val start = intent?.getStringExtra("screen")
         unlocked.value = !settings.biometric
-        setContent { App(shop, unlocked.value, ::unlock) }
+        setContent { App(shop, unlocked.value, ::unlock, start) }
         if (!unlocked.value) unlock()
     }
 

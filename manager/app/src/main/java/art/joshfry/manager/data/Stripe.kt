@@ -31,13 +31,17 @@ class Stripe(private val key: String) {
         return j
     }
 
+    private val demo = key == "demo"
+
     suspend fun get(path: String, q: Params = emptyList()): JSONObject {
+        if (demo) return Demo.get(path, q)
         val u = (base + path).toHttpUrl().newBuilder()
         q.forEach { (k, v) -> u.addQueryParameter(k, v) }
         return Http.call(req(path).url(u.build()).get().build(), ::parse)
     }
 
     suspend fun post(path: String, p: Params, idem: String? = null): JSONObject {
+        if (demo) return Demo.post(path)
         val f = FormBody.Builder()
         p.forEach { (k, v) -> f.add(k, v) }
         val r = req(path).url(base + path).post(f.build())

@@ -51,3 +51,32 @@ jobs:
           tail -c 60000 build.log > build-log.txt || echo "no log" > build-log.txt
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" build-log.txt --prerelease --target "$GITHUB_SHA" --title "Shop Manager build log (failed)" --notes "Build failed."
+
+  screenshots:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ShopManager-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash manager/screenshots.sh
+      - name: Publish screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="manager-screens-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" shots/*.png --prerelease --target "$GITHUB_SHA" --title "Shop Manager screenshots (demo data)" --notes "Demo-mode screenshots from CI."

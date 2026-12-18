@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -82,7 +83,9 @@ fun ProductsScreen(shop: Shop, bus: Bus, go: (Screen) -> Unit) {
 private fun ProductRow(shop: Shop, p: Product, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(model = p.imgPaths.firstOrNull()?.let { shop.imageUrl(it) }, contentDescription = null,
+        if (p.imgPaths.isEmpty()) Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center) { Icon(Icons.Default.Image, null, tint = Sun) }
+        else AsyncImage(model = shop.imageUrl(p.imgPaths.first()), contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

@@ -30,7 +30,10 @@ class GitHub(private val token: String, private val repo: String, private var br
         return if (body.isBlank()) JSONObject() else JSONObject(body)
     }
 
+    private val demo = token == "demo"
+
     suspend fun branch(): String {
+        if (demo) return "demo"
         if (branch.isBlank()) branch = Http.call(req(api).get().build(), ::parse).optString("default_branch", "main")
         return branch
     }
@@ -39,6 +42,7 @@ class GitHub(private val token: String, private val repo: String, private var br
 
     /** Returns (sha, bytes) or null when the file does not exist. */
     suspend fun get(path: String): Pair<String, ByteArray>? {
+        if (demo) return null
         val j = Http.call(req("$api/contents/$path?ref=${branch()}").get().build(), ::parse)
         if (j.optBoolean("_404")) return null
         val content = j.optString("content")
@@ -48,6 +52,7 @@ class GitHub(private val token: String, private val repo: String, private var br
 
     /** Create or replace a file. Re-reads the sha once if another device changed it meanwhile. */
     suspend fun put(path: String, data: ByteArray, message: String) {
+        if (demo) return
         var attempt = 0
         while (true) {
             val sha = get(path)?.first
@@ -67,6 +72,7 @@ class GitHub(private val token: String, private val repo: String, private var br
     }
 
     suspend fun check(): String {
+        if (demo) return "demo"
         val j = Http.call(req(api).get().build(), ::parse)
         if (j.optBoolean("_404")) throw ApiException(404, "Repo $repo not found, or token can't see it.")
         val perms = j.optJSONObject("permissions")
