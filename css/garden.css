@@ -41,7 +41,7 @@ a{color:inherit}
 .stake:hover,.stake:focus-visible,.stake.on{transform:rotate(0) translateY(.3rem) scale(1.06);filter:brightness(1.08)}
 .stake.on{box-shadow:none}
 .s26{--c:var(--bloom);--r:-3deg}.s25{--c:var(--marigold);--r:2deg}.s24{--c:var(--corn);--r:-2deg}.s23{--c:var(--leaf);--r:3deg}
-.sglass{--c:#5fd4e8;--r:-3deg}.sart{--c:#ff9b54;--r:2deg}.sbsky{--c:#e9f4d8;--r:-2deg}
+.sglass{--c:#5fd4e8;--r:-3deg}.sart{--c:#ff9b54;--r:2deg}.sbsky{--c:#e9f4d8;--r:-2deg}.spend{--c:#e8b4ff;--r:3deg}
 .trail{position:absolute;left:0;right:0;bottom:-2px;height:0;pointer-events:none}
 .snail{position:absolute;bottom:0;width:2.2rem;height:auto;left:calc((100% - 2.2rem) * var(--p,0));transform:translateY(-.1rem)}
 

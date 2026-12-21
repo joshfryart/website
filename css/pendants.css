@@ -1,0 +1,13 @@
+/* Clay pendants page (sits on top of garden.css) */
+.plot-pend{min-height:calc(100svh - var(--bar-h));background:var(--bed)}
+.plot-pend h2 span{color:#e8b4ff}
+.pend-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:1.4rem}
+.pend-grid li{display:flex;flex-direction:column;gap:.5rem;padding:1rem 1rem 1.2rem;background:var(--bed-2);border-radius:.5rem 1.8rem .5rem 1.8rem;transition:transform .45s var(--ease)}
+.pend-grid li:nth-child(even){border-radius:1.8rem .5rem 1.8rem .5rem}
+.pend-grid li:hover{transform:rotate(-1deg) translateY(-3px)}
+.pend-grid img{width:100%;aspect-ratio:26/30;object-fit:contain;border-radius:1rem;background:radial-gradient(circle at 50% 45%,var(--bed-3),transparent 70%)}
+.pend-grid h3{margin:.2rem 0 0;font:400 1.35rem/1.15 var(--head);color:#e8b4ff}
+.pend-grid code{font:400 .9rem/1.4 var(--body);color:var(--text-soft);overflow-wrap:anywhere}
+.pend-grid small{color:var(--text-soft);opacity:.8;font-size:.8rem}
+.pend-grid .btn{align-self:flex-start;margin-top:.4rem;padding:.7rem 1.1rem;font-size:.95rem}
+.pend-note{color:var(--text-soft)}

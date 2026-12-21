@@ -36,7 +36,7 @@ h1 span{color:var(--bloom)}
 .tag text{font:400 30px var(--head);fill:var(--ink);text-anchor:middle;letter-spacing:.01em}
 .fl:hover .tag rect,.fl.hot .tag rect{fill:var(--c)}
 .fl.ring .tag rect{stroke:#fff}
-.fl-glass{--gd:.05s}.fl-photo{--gd:.15s}.fl-art{--gd:.2s}.fl-gnome{--gd:.3s}.fl-bsky{--gd:.4s}
+.fl-glass{--gd:.05s}.fl-photo{--gd:.15s}.fl-art{--gd:.2s}.fl-gnome{--gd:.3s}.fl-bsky{--gd:.4s}.fl-pend{--gd:0s}
 
 @keyframes sway{from{rotate:-2.2deg}to{rotate:2.6deg}}
 @keyframes nod{from{rotate:-4deg}to{rotate:5deg}}

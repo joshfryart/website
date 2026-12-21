@@ -1,0 +1,61 @@
+{
+ "note": "Pictures marked photo:false are drawn previews. Swap in a real photo and set photo:true. Add a Ko-fi link to show a button.",
+ "pendants": [
+  {
+   "name": "Crosshatch disc",
+   "formula": "sin(a(x+y)) sin(a(x−y)) = 0",
+   "img": "img/pendants/crosshatch-disc.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Fish scales",
+   "formula": "√((mod(x − ½floor(2y), 1) − ½)² + (y − ½floor(2y))²) = ½",
+   "img": "img/pendants/fish-scales.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Seed of life",
+   "formula": "7 circles of radius 1 inside a circle of radius 2",
+   "img": "img/pendants/seed-of-life.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Basket weave",
+   "formula": "(1+sgn(sin x sin y)) sin 4y + (1−sgn(sin x sin y)) sin 4x = 0",
+   "img": "img/pendants/basket-weave.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Twisted squares",
+   "formula": "sin(4 max(|x′|, |y′|)) = 0, twisted by 0.35r",
+   "img": "img/pendants/twisted-squares.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Wave scales",
+   "formula": "sin(25 √((mod(x − ½floor(2y), 1) − ½)² + …)) = 0",
+   "img": "img/pendants/wave-scales.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Bulge grid",
+   "formula": "sin(3x/(1+0.9e^(−r²/3))) sin(3y/(1+0.9e^(−r²/3))) = 0",
+   "img": "img/pendants/bulge-grid.webp",
+   "photo": false,
+   "kofi": ""
+  },
+  {
+   "name": "Chevrons",
+   "formula": "sin(3(y + |mod(x, 2) − 1|)) = 0",
+   "img": "img/pendants/chevrons.webp",
+   "photo": false,
+   "kofi": ""
+  }
+ ]
+}
