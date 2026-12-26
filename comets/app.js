@@ -39,6 +39,7 @@ function watch(cv, v, drag, zoom) {               // size, one finger, two finge
   });
   const up = e => { if (e.type === 'pointerup' && on.size === 1 && v.moved < 8) { const r = cv.getBoundingClientRect(); v.tap?.(e.clientX - r.left, e.clientY - r.top); } on.delete(e.pointerId); gap = 0; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('keydown', e => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[e.key], z = { '+': 1.35, '=': 1.35, '-': .74 }[e.key]; if (!k && !z) return; e.preventDefault(); k ? drag(...k) : zoom(z); v.draw(); }); // the same moves without a finger: arrows turn or slide, + and - zoom
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015)); v.draw(); }, { passive: false });
 }
 
@@ -105,10 +106,12 @@ const about = (c, t) => {
   if (fit != null) L.push(`This page uses ${c.fits.length} of JPL’s orbits for it. This date uses the one set for ${new Date(utc(fit)).getUTCFullYear()}.`); else if (c.last != null && t > c.last + 365) L.push(`Last sighting used: ${new Date(utc(c.last)).getUTCFullYear()}. After that the place is worked out, not watched.`); else if (c.first != null && t < c.first - 365) L.push(`First sighting used: ${new Date(utc(c.first)).getUTCFullYear()}. Before that the place is worked out, not watched.`);
   if (c.gone === 2) L.push('Listed as lost or gone.'); return L;
 };
-function facts() { const c = chosen; for (const id of ['pick0', 'pick1']) { const e = $(id); e.replaceChildren(); if (!c) { e.textContent = id === 'pick0' ? 'Tap a dot to see which comet it is.' : 'Tap a comet ring to see which one it is.'; continue; } const b = document.createElement('strong'); b.textContent = c.name + '. '; e.append(b, about(c, t).join(' ')); } $('tools').hidden = !c || !c.ch.length; }
-function choose(c) { chosen = c || null; if (c && c.rock && !show.rock) { show.rock = true; marks(); } if (!c && centre === 'comet') setCentre('Sun'); redraw(); }
+function facts() { const c = chosen; for (const id of ['pick0', 'pick1']) { const e = $(id); e.replaceChildren(); if (!c) { e.textContent = id === 'pick0' ? 'Tap a dot to see which comet it is.' : 'Tap a comet ring to see which one it is.'; continue; } const part = (tag, s, k) => { const x = document.createElement(tag); x.textContent = s; if (k) x.className = k; e.append(x); }; part('strong', c.name); part('span', '. ', 'vh'); about(c, t).forEach((s, i, a) => part('p', s + (i < a.length - 1 ? ' ' : ''))); } $('tools').hidden = !c || !c.ch.length; strip(); }
+const strip = () => { $('picked').hidden = !chosen; $('pname').textContent = chosen ? chosen.name : ''; }; // the pick's name on the picture, and the door to its facts
+function choose(c) { chosen = c || null; if (c && c.rock && !show.rock) { show.rock = true; marks(); } if (!c && centre === 'comet') setCentre('Sun'); strip(); redraw(); }
 const setCentre = k => { centre = k; document.querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', b.dataset.o === k)); };
 document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { setCentre(b.dataset.o); all.draw(); });
+$('drop').onclick = () => { note(''); choose(null); };
 $('pass').onclick = () => { const o = M.pass(chosen, t); stop(0); t = clamp(Math.max(chosen.born ?? -1e9, chosen.end ? Math.min(chosen.end, o.t) : o.t)); sync(); redraw(); };
 $('through').onclick = () => { const id = ['c3', 'c1', 'cor2', 'cor2b', 'c2'].find(id => { if (!M.working(id, t)) return false; const f = M.field(id, t, 0, chosen.rock); return f && [...f.comets, ...f.rocks].some(q => q.c === chosen); }); if (id) { cam = id; look.pan = [0, 0]; look.zoom = 1; note(''); open(1); } else note('No camera here could see it on this date. Try its closest pass.'); };
 const note = s => { $('say').textContent = s; };
@@ -119,7 +122,7 @@ $('find').oninput = e => {
   const q = plain(e.target.value.trim()), box = $('hits'); box.replaceChildren(); box.hidden = q.length < 2; if (q.length < 2) return;
   const f = [...M.comets, ...M.rocks].filter(c => plain(c.name).includes(q)).sort((a, b) => a.fam - b.fam || a.name.length - b.name.length).slice(0, 8);
   if (!f.length) box.textContent = 'No comet or asteroid by that name on the list.';
-  for (const c of f) { const b = document.createElement('button'), o = c.ch.length ? M.pass(c, Math.max(t, c.born ?? t)).t : c.tp; b.textContent = c.rock ? `${c.name}, asteroid` : `${c.name}, ${o < -720000 ? 'ancient' : new Date(utc(o)).getUTCFullYear()}`; b.onclick = () => { box.hidden = true; $('find').value = ''; if (c.ch.length && !M.comet(c, t)) { stop(0); t = clamp(c.end ? c.end - .5 : Math.max(o, c.born ?? o)); sync(); } choose(c); }; box.append(b); }
+  for (const c of f) { const b = document.createElement('button'), o = c.ch.length ? M.pass(c, Math.max(t, c.born ?? t)).t : c.tp; b.textContent = c.rock ? `${c.name}, asteroid` : `${c.name}, ${o < -720000 ? 'ancient' : new Date(utc(o)).getUTCFullYear()}`; b.onclick = () => { box.hidden = true; $('find').value = ''; typing(false); $('find').blur?.(); if (c.ch.length && !M.comet(c, t)) { stop(0); t = clamp(c.end ? c.end - .5 : Math.max(o, c.born ?? o)); sync(); } choose(c); }; box.append(b); }
 };
 
 /* ---------- view 2: through a camera ---------- */
@@ -193,15 +196,34 @@ const redraw = () => { [all.draw, look.draw, near.draw][tab](); };
 const typed = () => { const ms = Date.parse($('day').value + 'T' + ($('hour').value || '00:00') + 'Z'); if (isNaN(ms)) return; stop(0); t = clamp(tdb(ms)); note(''); redraw(); };
 $('day').onchange = $('hour').onchange = typed; $('time0').oninput = e => { const f = (t - M.T0) % 1; t = clamp(M.T0 + +e.target.value + f); const v = e.target.value; sync(); e.target.value = v; note(''); redraw(); };
 document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { t = clamp(t + +b.dataset.s); sync(); redraw(); }); $('today').onclick = () => { stop(0); t = clamp(tdb(Date.now())); sync(); redraw(); };
-const run = [0, 0], stop = i => { cancelAnimationFrame(run[i]); run[i] = 0; $('play' + i).textContent = 'Play'; $('play' + i).setAttribute('aria-pressed', false); };
+const run = [0, 0], stop = i => { cancelAnimationFrame(run[i]); run[i] = 0; $('word' + i).textContent = 'Play'; $('play' + i).setAttribute('aria-pressed', false); };
 [0, 1].forEach(i => $('play' + i).onclick = () => {
-  if (run[i]) return stop(i); $('play' + i).textContent = 'Pause'; $('play' + i).setAttribute('aria-pressed', true); let last = performance.now();
+  if (run[i]) return stop(i); $('word' + i).textContent = 'Pause'; $('play' + i).setAttribute('aria-pressed', true); let last = performance.now();
   const step = now => { const dt = Math.min(100, now - last) / 1000; if (still && now - last < 400) { run[i] = requestAnimationFrame(step); return; } last = now;
     if (i) { t1 += dt * .2; if (t1 > 11134.95) t1 = 11132.6; $('time1').value = t1 - 10000; near.draw(); } else { t += dt * +$('speed').value; if (t > M.T1) t = M.T0; sync(); redraw(); }
     run[i] = requestAnimationFrame(step); }; run[i] = requestAnimationFrame(step);
 });
 document.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const [i, f] = b.dataset.z.split(','); if (i === '1') look.zoom = Math.min(60, Math.max(.7, look.zoom * f)); else (i === '0' ? all : near).scale *= +f; redraw(); });
-const open = n => { tab = n; [0, 1, 2].forEach(i => { $('t' + i).setAttribute('aria-selected', i === n); $('v' + i).hidden = i !== n; }); $('clock').hidden = n === 2; $('pick0').hidden = n === 1; if (n === 2) stop(0); else stop(1); if (n === 1 && ready) cams(); redraw(); };
+/* ---------- one panel at a time, opened from the worded row by the picture ---------- */
+const doors = [...document.querySelectorAll('[data-door]')], wide = matchMedia('(min-width:900px),(min-width:640px) and (max-height:520px)'), fits = k => doors.some(b => b.dataset.door === k && b.dataset.for.includes(tab)); let panel = '';
+const typing = on => $('p-find').setAttribute('data-typing', on ? 'yes' : 'no');      // while typing on a phone the finder sits at the top, clear of the keyboard
+const panelTo = k => {                             // on a wide screen one panel is always open; on a phone none need be
+  panel = k && fits(k) ? k : wide.matches ? (doors.find(b => fits(b.dataset.door)) || { dataset: {} }).dataset.door || '' : '';
+  for (const b of doors) { const d = b.dataset.door; b.setAttribute('aria-expanded', d === panel); $('p-' + d).hidden = d !== panel; }
+  $('picked').setAttribute('aria-expanded', panel === 'find'); typing(false);
+};
+const shut = () => { const b = doors.find(b => b.dataset.door === panel); panelTo(''); b?.focus?.(); };
+doors.forEach(b => b.onclick = () => panelTo(panel === b.dataset.door && !wide.matches ? '' : b.dataset.door));
+document.querySelectorAll('[data-shut]').forEach(b => b.onclick = shut);
+$('picked').onclick = () => panelTo(panel === 'find' && !wide.matches ? '' : 'find');
+$('find').addEventListener('focus', () => typing(true));
+wide.addEventListener?.('change', () => panelTo(panel));
+$('about').onclick = () => { $('notes').scrollIntoView?.({ behavior: still ? 'auto' : 'smooth' }); $('notes').focus?.({ preventScroll: true }); };
+$('up').onclick = () => { $('top').scrollIntoView?.({ behavior: still ? 'auto' : 'smooth' }); $('about').focus?.({ preventScroll: true }); };
+const unshare = () => { $('sharing').hidden = true; $('share').setAttribute('aria-expanded', false); };
+$('unshare').onclick = () => { unshare(); $('share').focus?.(); };
+window.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('sharing').hidden) { unshare(); $('share').focus?.(); } else if ($('p-find').getAttribute('data-typing') === 'yes' || (panel && !wide.matches)) shut(); });
+const open = n => { tab = n; [0, 1, 2].forEach(i => { $('t' + i).setAttribute('aria-selected', i === n); $('v' + i).hidden = i !== n; }); document.querySelectorAll('[data-for]').forEach(e => { e.hidden = !e.dataset.for.includes(n); }); $('pick0').hidden = n === 1; $('pick1').hidden = n !== 1; if (n === 2) stop(0); else stop(1); panelTo(panel); if (n === 1 && ready) cams(); redraw(); };
 [0, 1, 2].forEach(i => $('t' + i).onclick = () => open(i)); drawn.open = open; drawn.setCam = c => { cam = c; look.zoom = 1; look.pan = [0, 0]; cams(); look.draw(); }; drawn.views = { all, look, near };
 
 /* ---------- share links: the whole view as one name of letters, digits and hyphens ---------- */
@@ -228,8 +250,9 @@ function openCode(h) { h = h.toLowerCase();                             // anyth
   marks(); ['comets', 'stars', 'planets', 'pic'].forEach((k, i) => $('m' + i).setAttribute('aria-pressed', on[k])); note(''); sync(); open(+f.v); return true;
 }
 const HERE = () => (document.querySelector('meta[name=home]')?.content || location.href.split('#')[0]);
-$('share').onclick = async () => { const u = HERE() + '#' + code(), b = $('link'); b.value = u; $('sharing').hidden = false; let ok = true; try { await navigator.clipboard.writeText(u); } catch { ok = false; b.select(); } $('copied').textContent = ok ? 'Link copied. It opens this same view.' : 'Copy this link. It opens this same view.'; };
+$('share').onclick = async () => { const u = HERE() + '#' + code(), b = $('link'); b.value = u; $('sharing').hidden = false; $('share').setAttribute('aria-expanded', true); let ok = true; try { await navigator.clipboard.writeText(u); } catch { ok = false; b.select(); } $('copied').textContent = ok ? 'Link copied. It opens this same view.' : 'Copy this link. It opens this same view.'; };
 window.addEventListener('hashchange', () => { if (ready) openCode(location.hash.slice(1)); }); drawn.code = code; drawn.openCode = openCode;
 const get = f => fetch(f).then(r => { if (!r.ok) throw Error(f); return r.json(); });
+panelTo('');
 drawn.loaded = M.load(get).then(() => { ready = true; t = clamp(t); sync(); cams(); if (!openCode(location.hash.slice(1))) redraw(); }).catch(e => { $('date0').textContent = 'The orbit files did not load. Reload the page to try again.'; console.error(e); });
 }
