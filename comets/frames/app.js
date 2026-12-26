@@ -67,14 +67,14 @@ let layerBytes = 0;
 const BUDGET = ((navigator.deviceMemory || 4) >= 8 ? 520 : 300) * 1e6;
 const filterKey = p => [p.src, p.blur, p.src === 'plain' ? 0 : p.wide, p.sharp, p.sharp ? p.edge : 0, +p.despeck].join('|');
 const pickedView = () => views[picked];
-const save = () => ({v: 2, fix: 1, craft: ASK.get('craft') || '', views: views.filter(v => !sets.get(v.set)?.own).map(({set, look, base, over, lay, frame, speed, zoom, cx, cy, marks, truth, test, finds, sel, stars}) => ({set, look, base, over, lay, frame, speed, zoom, cx, cy, marks, truth, test, finds, sel, stars})), picked, scopeAll, cols});
+const save = () => ({v: 2, fix: 2, craft: ASK.get('craft') || '', views: views.filter(v => !sets.get(v.set)?.own).map(({set, look, base, over, lay, frame, speed, zoom, cx, cy, marks, truth, test, finds, sel, stars}) => ({set, look, base, over, lay, frame, speed, zoom, cx, cy, marks, truth, test, finds, sel, stars})), picked, scopeAll, cols});
 /* ---- your shapes and marks, kept with their set ----
    One record for the whole tool, by set, so opening another set, spacecraft or view never writes over them. Only
    Remove, Clear marks and undo take something out. Taken-out shapes are listed, so another open view can't put them back. */
-const WORK = 'comet-tool-marks', OLDER = ['comet-tool-sets-1', 'comet-tool-sets-2', 'comet-tool-sets-3', 'comet-frame-viewer-2'], SHIFT = {'fresh-ccor1-20261223': 1};
+const WORK = 'comet-tool-marks', OLDER = ['comet-tool-sets-1', 'comet-tool-sets-2', 'comet-tool-sets-3', 'comet-frame-viewer-2'], SHIFT = {'fresh-ccor1-20261223': 1}, SNOW = 'fresh-cor2b-20140901';
 const gone = new Set(), undid = new Set(), wiped = new Set(), LOST = 'This browser will not keep your shapes and marks. Copy your list before you close the page.';
 let unkept = '', kept = {}, wrote = '';
-function readWork() { let d = null; try { d = JSON.parse(localStorage.getItem(WORK)); } catch {} if (!d || typeof d.sets !== 'object' || !d.sets) return {v: 1, sets: {}}; for (const id in d.sets) d.sets[id] = tidy(d.sets[id] || {}); return d; }
+function readWork() { let d = null; try { d = JSON.parse(localStorage.getItem(WORK)); } catch {} if (!d || typeof d.sets !== 'object' || !d.sets) return {v: 2, sets: {}}; for (const id in d.sets) d.sets[id] = tidy(d.sets[id] || {}); if (d.v !== 2) { if (d.sets[SNOW]) slide(d.sets[SNOW], -8, 23); d.v = 2; } return d; }
 // leave out anything in a record that is not a whole shape or mark, so one bad entry can't stop the rest
 const spot = q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]), sound = o => !!o && Number.isFinite(o.id) && !!o.c && Number.isFinite(o.c.x) && Number.isFinite(o.c.y) && Number.isFinite(o.c.r) && [o.c.p, o.path].every(a => !a || Array.isArray(a) && a.every(spot)) && (!o.streak || spot(o.streak.a) && spot(o.streak.b));
 function tidy(v) { v.marks = Object.fromEntries(Object.entries(v.marks || {}).filter(([, q]) => spot(q))); v.finds = Array.isArray(v.finds) ? v.finds.filter(sound) : []; if (v.gone && !Array.isArray(v.gone)) delete v.gone; return v; }
@@ -105,33 +105,38 @@ function bringBack(v) { // what was drawn on this set before
   if (!v.finds.some(o => o.id === v.sel)) v.sel = v.finds.at(-1)?.id || 0;
 }
 function dropGone() { const d = readWork(); for (const v of views) { const out = d.sets[v.set]?.gone; if (out) v.finds = v.finds.filter(o => !out.includes(o.id) || undid.has(o.id)); const m = d.sets[v.set]?.marks; if (m && !Object.keys(v.marks).length && !wiped.has(v.set)) v.marks = structuredClone(m); } }
-/* Three SOHO sets were upside down and are now turned, and one GOES-19 set lost its spoiled first frame. Move what was drawn on them along, once. */
+// k frames went from the start of a set of now n frames (below 0: that many came in front): move what was drawn along, and leave out what sat on frames that are gone
+function slide(v, k, n) {
+  const on = f => f >= 0 && f < n, near = f => Math.min(n - 1, Math.max(0, (f | 0) - k)), back = a => a.map(f => f - k).filter(on);
+  if (v.frame != null) v.frame = near(v.frame); v.marks = Object.fromEntries(Object.entries(v.marks || {}).filter(([f]) => on(f - k)).map(([f, q]) => [f - k, q]));
+  v.finds = (v.finds || []).filter(o => {
+    o.frame = near(o.frame); let cut = Math.max(0, k - (o.from | 0)), end;
+    if (o.from != null) { o.from = Math.max(0, o.from - k); o.count -= cut; const over = Math.max(0, o.from + o.count - n); o.count -= over; if (over) end = cut + Math.max(0, o.count); if (o.count < 1) return false; }
+    if (cut || end != null) { if (o.path) o.path = o.path.slice(cut, end); if (o.own) o.own = o.own.slice(cut, end); }
+    if (o.seen) o.seen = back(o.seen); if (o.hits) { o.hits = back(o.hits); if (!o.hits.length) o.hits = null; }
+    if (o.streak) { o.streak.f -= k; if (!on(o.streak.f)) o.streak = null; } return !(o.kind === 'hit' && !o.hits || o.kind === 'streak' && !o.streak);
+  });
+}
+/* Three SOHO sets were upside down and are now turned, and one GOES-19 set lost its spoiled first frame (1). One STEREO-B set lost its last 8 frames, full of particle snow, and got 8 earlier ones in front (2). Move what was drawn on them along, once. */
 function mend(d) {
   if (!Array.isArray(d?.views)) return d;
-  d.views = d.views.filter(v => v && typeof v === 'object').map(tidy); if (d.fix) return d;
+  d.views = d.views.filter(v => v && typeof v === 'object').map(tidy); const was = d.fix | 0; if (was > 1) return d;
   d.views = d.views.map(v => {
+    if (v.set === SNOW) slide(v, -8, 23); if (was) return v;
     const S = sets.get(v.set); if (S?.turned) {
       const X = S.W - 1, Y = S.H - 1, t = q => [+(X - q[0]).toFixed(1), +(Y - q[1]).toFixed(1)];
       if (v.cx != null) v.cx = 1 - v.cx; if (v.cy != null) v.cy = 1 - v.cy;
       for (const f in v.marks) v.marks[f] = t(v.marks[f]);
       for (const o of v.finds || []) { [o.c.x, o.c.y] = t([o.c.x, o.c.y]); if (o.c.p) o.c.p = o.c.p.map(t); if (o.path) o.path = o.path.map(t); if (o.vx != null) { o.vx = -o.vx; o.vy = -o.vy; } if (o.streak) { o.streak.a = t(o.streak.a); o.streak.b = t(o.streak.b); } }
     }
-    const k = SHIFT[v.set]; if (k) {
-      const back = a => a.map(f => f - k).filter(f => f >= 0);
-      v.frame = Math.max(0, (v.frame | 0) - k); v.marks = Object.fromEntries(Object.entries(v.marks || {}).filter(([f]) => f >= k).map(([f, q]) => [f - k, q]));
-      v.finds = (v.finds || []).filter(o => {
-        const cut = Math.max(0, k - (o.from | 0)); o.frame = Math.max(0, o.frame - k); if (o.from != null) { o.from = Math.max(0, o.from - k); o.count -= cut; }
-        if (cut) { if (o.path) o.path = o.path.slice(cut); if (o.own) o.own = o.own.slice(cut); } if (o.seen) o.seen = back(o.seen); if (o.hits) { o.hits = back(o.hits); if (!o.hits.length) o.hits = null; }
-        if (o.streak) { o.streak.f -= k; if (o.streak.f < 0) o.streak = null; } return !(o.kind === 'hit' && !o.hits || o.kind === 'streak' && !o.streak);
-      });
-    }
+    if (SHIFT[v.set]) slide(v, SHIFT[v.set], S?.n || 99);
     return v;
   });
-  d.fix = 1; return d;
+  d.fix = 2; return d;
 }
 function moveOld() { // first visit with the shared record: collect what the older records hold
   try { if (localStorage.getItem(WORK) !== null) return; } catch { unkept = LOST; return; }
-  const d = {v: 1, sets: {}};
+  const d = {v: 2, sets: {}};
   for (const key of OLDER) { let r = null; try { r = mend(JSON.parse(localStorage.getItem(key))); } catch {}
     for (const v of Array.isArray(r?.views) ? r.views : []) { if (!sets.has(v.set)) continue; const w = d.sets[v.set] ||= {finds: [], marks: {}}; w.finds = joined(w.finds, v.finds || [], []); if (Object.keys(v.marks || {}).length > Object.keys(w.marks).length) w.marks = v.marks; } }
   for (const id in d.sets) if (!d.sets[id].finds.length && !Object.keys(d.sets[id].marks).length) delete d.sets[id];

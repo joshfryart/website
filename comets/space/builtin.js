@@ -355,7 +355,7 @@ const frameNow = () => { const P = M.pics[cam]; if (!P || !on.pic) return null; 
   watch(cv, look, (dx, dy) => { const px = Math.min(look.w, look.h) / 2 / (M.CAMS[cam].half * 3600) * look.zoom; look.pan[0] -= dx / px; look.pan[1] += dy / px; }, f => { look.zoom = Math.min(60, Math.max(.7, look.zoom * f)); });
   look.tap = (x, y) => { let b = null, m = 22; for (const o of look.hit || []) { const d = Math.hypot(o[0] - x, o[1] - y); if (d < m) { m = d; b = o[2]; } } choose(b); };
 }
-function cams() { for (const b of document.querySelectorAll('#cams button')) b.setAttribute('aria-pressed', b.dataset.c === cam); const P = M.pics[cam], s = $('pics'); s.replaceChildren(); s.disabled = !P; const o = (v, x) => { const e = document.createElement('option'); e.value = v; e.textContent = x; s.append(e); }; o('', P ? `${P.frames.length} real pictures, pick a date` : 'No real pictures for this camera yet'); P?.frames.forEach((f, i) => o(i, when(f.t, 1) + (f.note ? ', ' + f.note.replace(/\.$/, '') : '') + (f.ok ? '' : ', aim under pass mark'))); $('prev').disabled = $('next').disabled = !P; }
+function cams() { onSlider(); for (const b of document.querySelectorAll('#cams button')) b.setAttribute('aria-pressed', b.dataset.c === cam); const P = M.pics[cam], s = $('pics'); s.replaceChildren(); s.disabled = !P; const o = (v, x) => { const e = document.createElement('option'); e.value = v; e.textContent = x; s.append(e); }; o('', P ? `${P.frames.length} real pictures, pick a date` : 'No real pictures for this camera yet'); P?.frames.forEach((f, i) => o(i, when(f.t, 1) + (f.note ? ', ' + f.note.replace(/\.$/, '') : '') + (f.ok ? '' : ', aim under pass mark'))); $('prev').disabled = $('next').disabled = !P; }
 const goPic = f => { if (!f) return; stop(0); on.pic = true; $('m3').setAttribute('aria-pressed', true); t = f.t; sync(); look.draw(); };
 $('pics').onchange = e => { if (e.target.value !== '') goPic(M.pics[cam].frames[+e.target.value]); };
 $('prev').onclick = () => goPic(M.pics[cam]?.frames.filter(f => f.t < t - .004).pop()); $('next').onclick = () => goPic(M.pics[cam]?.frames.find(f => f.t > t + .004));
@@ -390,16 +390,26 @@ $('time1').oninput = e => { t1 = +e.target.value + 10000; near.draw(); };
 
 /* ---------- the clock, playing, tabs, loading ---------- */
 const clamp = x => Math.max(M.T0, Math.min(M.T1, x));
-function sync() { const d = new Date(Math.round(utc(t) / 6e4) * 6e4).toISOString(); $('day').value = d.slice(0, 10); $('hour').value = d.slice(11, 16); $('time0').value = Math.floor(t - M.T0); }
+function sync() { const d = new Date(Math.round(utc(t) / 6e4) * 6e4).toISOString(); $('day').value = d.slice(0, 10); $('hour').value = d.slice(11, 16); onSlider(); }
+/* The slider holds only days with something to show: every day in the wide view, and in a camera's view the days that camera has worked, up to today. Any other date can still be typed. */
+const spansOf = {}, spans = () => {
+  if (tab !== 1) return [[M.T0, M.T1]]; if (spansOf[cam]) return spansOf[cam]; const K = M.CAMS[cam]; let a = K.from, b = Math.min(K.to, tdb(Date.now()));
+  while (a < b && !M.place(K.at, a)) a += .25; while (b > a && !M.place(K.at, b)) b -= .25; // no path for the craft yet, or no longer
+  const L = []; for (const [g, h] of K.gaps) { L.push([a, g]); a = h; } L.push([a, b]); return spansOf[cam] = L;
+};
+const dayOf = x => Math.floor(x - M.T0), size = ([a, b]) => dayOf(b) - dayOf(a) + 1;
+function onSlider() { const L = spans(), s = $('time0'), y = x => new Date(utc(x)).getUTCFullYear(); let n = 0, v = null; for (const q of L) { if (v === null && t <= q[1]) v = n + Math.max(0, dayOf(t) - dayOf(q[0])); n += size(q); } s.max = n - 1; s.value = v ?? n - 1; s.setAttribute('aria-label', `Date, ${y(L[0][0])} to ${y(L[L.length - 1][1])}`); }
+const fromSlider = (v, f) => { const L = spans(); let q = L[0]; for (q of L) { if (v < size(q)) break; v -= size(q); } return Math.max(q[0], Math.min(q[1], M.T0 + dayOf(q[0]) + v + f)); };
+const onward = x => { for (const [a, b] of spans()) if (x <= b) return Math.max(a, x); return spans()[0][0]; }; // while playing: over a gap, and from the end back to the start
 const redraw = () => { [all.draw, look.draw, near.draw][tab](); };
-const typed = () => { const ms = Date.parse($('day').value + 'T' + ($('hour').value || '00:00') + 'Z'); if (isNaN(ms)) return; stop(0); t = clamp(tdb(ms)); note(''); redraw(); };
-$('day').onchange = $('hour').onchange = typed; $('time0').oninput = e => { const f = (t - M.T0) % 1; t = clamp(M.T0 + +e.target.value + f); const v = e.target.value; sync(); e.target.value = v; note(''); redraw(); };
+const typed = () => { const ms = Date.parse($('day').value + 'T' + ($('hour').value || '00:00') + 'Z'); if (isNaN(ms)) return; stop(0); t = clamp(tdb(ms)); onSlider(); note(''); redraw(); };
+$('day').onchange = $('hour').onchange = typed; $('time0').oninput = e => { const f = (t - M.T0) % 1; t = clamp(fromSlider(+e.target.value, f)); const v = e.target.value; sync(); e.target.value = v; note(''); redraw(); };
 document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { t = clamp(t + +b.dataset.s); sync(); redraw(); }); $('today').onclick = () => { stop(0); t = clamp(tdb(Date.now())); sync(); redraw(); };
 const run = [0, 0], stop = i => { cancelAnimationFrame(run[i]); run[i] = 0; $('word' + i).textContent = 'Play'; $('play' + i).setAttribute('aria-pressed', false); };
 [0, 1].forEach(i => $('play' + i).onclick = () => {
   if (run[i]) return stop(i); $('word' + i).textContent = 'Pause'; $('play' + i).setAttribute('aria-pressed', true); let last = performance.now();
   const step = now => { const dt = Math.min(100, now - last) / 1000; if (still && now - last < 400) { run[i] = requestAnimationFrame(step); return; } last = now;
-    if (i) { t1 += dt * .2; if (t1 > 11134.95) t1 = 11132.6; $('time1').value = t1 - 10000; near.draw(); } else { t += dt * +$('speed').value; if (t > M.T1) t = M.T0; sync(); redraw(); }
+    if (i) { t1 += dt * .2; if (t1 > 11134.95) t1 = 11132.6; $('time1').value = t1 - 10000; near.draw(); } else { t = onward(t + dt * +$('speed').value); sync(); redraw(); }
     run[i] = requestAnimationFrame(step); }; run[i] = requestAnimationFrame(step);
 });
 document.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const [i, f] = b.dataset.z.split(','); if (i === '1') look.zoom = Math.min(60, Math.max(.7, look.zoom * f)); else (i === '0' ? all : near).scale *= +f; redraw(); });
@@ -422,7 +432,7 @@ $('up').onclick = () => { $('top').scrollIntoView?.({ behavior: still ? 'auto' :
 const unshare = () => { $('sharing').hidden = true; $('share').setAttribute('aria-expanded', false); };
 $('unshare').onclick = () => { unshare(); $('share').focus?.(); };
 window.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('sharing').hidden) { unshare(); $('share').focus?.(); } else if ($('p-find').getAttribute('data-typing') === 'yes' || (panel && !wide.matches)) shut(); });
-const open = n => { tab = n; [0, 1, 2].forEach(i => { $('t' + i).setAttribute('aria-selected', i === n); $('v' + i).hidden = i !== n; }); document.querySelectorAll('[data-for]').forEach(e => { e.hidden = !e.dataset.for.includes(n); }); $('pick0').hidden = n === 1; $('pick1').hidden = n !== 1; if (n === 2) stop(0); else stop(1); panelTo(panel); if (n === 1 && ready) cams(); redraw(); };
+const open = n => { tab = n; [0, 1, 2].forEach(i => { $('t' + i).setAttribute('aria-selected', i === n); $('v' + i).hidden = i !== n; }); document.querySelectorAll('[data-for]').forEach(e => { e.hidden = !e.dataset.for.includes(n); }); $('pick0').hidden = n === 1; $('pick1').hidden = n !== 1; if (n === 2) stop(0); else stop(1); panelTo(panel); if (ready) n === 1 ? cams() : onSlider(); redraw(); };
 [0, 1, 2].forEach(i => $('t' + i).onclick = () => open(i)); drawn.open = open; drawn.setCam = c => { cam = c; look.zoom = 1; look.pan = [0, 0]; cams(); look.draw(); }; drawn.views = { all, look, near };
 
 /* ---------- share links: the whole view as one name of letters, digits and hyphens ---------- */
