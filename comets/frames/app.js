@@ -30,11 +30,11 @@ const MID = [512, 514], DISC = 160; // middle and size of the disc that blocks t
    up on. star: slower than the first stays put, between the other two is star drift, in pixels an hour. */
 const CAM = {
   soho: {unit: 1, drift: [8, 17], starAt: '12 to 13', comets: '24 to 100', below: 20, miss: 'The test misses about half of real comets, mostly the faint ones.',
-    trust: 'I checked it with drawn shapes on 40 known comets it was not set up on. Shapes drawn close to the comet or along its trail caught 244 of 480. Wide shapes caught 85 of 240. On empty sky it wrongly said comet 1 time in 480 for close shapes and 4 in 240 for wide ones.'},
-  ccor1: {unit: 1, star: [3, 5, 11], drift: [3, 13], starAt: '7 to 9', comets: '10 to 45', below: 10, slowStart: true, miss: 'On GOES-19 the test misses about 4 of 5 reported comets, because most are too faint for it.', trust: 'I checked it on 27 comets that people reported in GOES-19 pictures, none used to set it up. Background stars are taken out first. Shapes drawn close to the comet or along its trail caught 60 of 324, nearly all from the same 6 comets, so only the brighter ones show. Wide shapes caught 6 of 54. It never said comet on empty sky, in 378 tries.'},
-  ccor2: {unit: 1, star: [2, 3, 9], drift: [2.5, 10], starAt: '6', comets: '9 to 35', below: 7, slowStart: true, miss: 'I have not measured the test on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses the limits set on GOES-19 pictures, with background stars taken out first, so take its answers here as a hint only.'},
-  cor2: {unit: 1, star: [2, 3, 8], drift: [2.5, 8], starAt: '5', comets: '9 to 40', below: 6, slowStart: true, miss: 'I have not measured the test on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses limits set on other cameras, with background stars taken out first, so take its answers here as a hint only.'},
-  other: {unit: 1, drift: [2, 20], starAt: '', comets: '', below: 0, miss: 'I have not measured the test on this camera, so it may miss real comets.', trust: 'Not measured on this camera. The limits were set on SOHO C2 pictures, so take its answers here as a hint only.'},
+    trust: 'It was checked with drawn shapes on 40 known comets it was not set up on. Shapes drawn close to the comet or along its trail caught 244 of 480. Wide shapes caught 85 of 240. On empty sky it wrongly said comet 1 time in 480 for close shapes and 4 in 240 for wide ones.'},
+  ccor1: {unit: 1, star: [3, 5, 11], drift: [3, 13], starAt: '7 to 9', comets: '10 to 45', below: 10, slowStart: true, miss: 'On GOES-19 the test misses about 4 of 5 reported comets, because most are too faint for it.', trust: 'It was checked on 27 comets that people reported in GOES-19 pictures, none used to set it up. Background stars are taken out first. Shapes drawn close to the comet or along its trail caught 60 of 324, nearly all from the same 6 comets, so only the brighter ones show. Wide shapes caught 6 of 54. It never said comet on empty sky, in 378 tries.'},
+  ccor2: {unit: 1, star: [2, 3, 9], drift: [2.5, 10], starAt: '6', comets: '9 to 35', below: 7, slowStart: true, miss: 'The test has not been measured on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses the limits set on GOES-19 pictures, with background stars taken out first, so take its answers here as a hint only.'},
+  cor2: {unit: 1, star: [2, 3, 8], drift: [2.5, 8], starAt: '5', comets: '9 to 40', below: 6, slowStart: true, miss: 'The test has not been measured on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses limits set on other cameras, with background stars taken out first, so take its answers here as a hint only.'},
+  other: {unit: 1, drift: [2, 20], starAt: '', comets: '', below: 0, miss: 'The test has not been measured on this camera, so it may miss real comets.', trust: 'Not measured on this camera. The limits were set on SOHO C2 pictures, so take its answers here as a hint only.'},
 };
 const cam = S => CAM[S.own ? 'other' : S.cam === 'cor2b' ? 'cor2' : S.cam || 'soho'], unit = S => S.own ? S.W / 1024 : cam(S).unit;
 const fresh = S => ({...TEST, star: cam(S).below || TEST.star});
@@ -138,7 +138,7 @@ function paintMsg(v) {
 
 /* ---- suspected stars ---- */
 let starNote = null; // refreshes the line in the panel
-const starText = S => S.stars ? S.stars.v ? `Stars here drift ${Math.hypot(...S.stars.v).toFixed(1)} pixels ${S.timed === false ? 'every 5 frames' : 'an hour'}, ${way(...S.stars.v)}. Light that follows that drift is grey.` : S.stars.text ? 'The star check stopped: ' + S.stars.text : 'I found no shared star drift in this set, so nothing is turned grey.' : S.finding ? `Finding the stars, ${Math.round(100 * S.finding.done / S.finding.total)}%` : 'Finding the stars once the frames are in';
+const starText = S => S.stars ? S.stars.v ? `Stars here drift ${Math.hypot(...S.stars.v).toFixed(1)} pixels ${S.timed === false ? 'every 5 frames' : 'an hour'}, ${way(...S.stars.v)}. Light that follows that drift is grey.` : S.stars.text ? 'The star check stopped: ' + S.stars.text : 'No shared star drift was found in this set, so nothing is turned grey.' : S.finding ? `Finding the stars, ${Math.round(100 * S.finding.done / S.finding.total)}%` : 'Finding the stars once the frames are in';
 function askStars() {
   for (const v of views) { const S = sets.get(v.set); if (!v.stars.on || S.stars || S.finding || !S.ready || !S.n) continue;
     let all = true; for (let f = 0; f < S.n; f++) if (!S.have[f]) all = false; if (!all) continue;
@@ -394,7 +394,7 @@ function showTest() {
   const v = pickedView(), box = $('result'); if (!v || !box) return;
   const S = sets.get(v.set), T = v.test, n = Object.keys(v.marks).length, F = fit(v, S);
   box.replaceChildren();
-  if (!F) { box.append(el('p', {textContent: n ? 'One spot marked. Step a few frames on and mark the same thing again.' : 'Mark the same dot on two or more frames. I then draw its line and measure every frame along it.'})); return; }
+  if (!F) { box.append(el('p', {textContent: n ? 'One spot marked. Step a few frames on and mark the same thing again.' : 'Mark the same dot on two or more frames. The page then draws its line and measures every frame along it.'})); return; }
   const key = `${v.set}|${filterKey(DOTS)}|`, val = [];
   for (let f = 0; f < S.n; f++) val.push(level(S, key, f, ...F.at(f), T.reach));
   const ready = val.every(x => x !== null), seen = val.filter(x => x === x && x !== null), hits = seen.filter(x => x >= T.limit).length;
@@ -405,7 +405,7 @@ function showTest() {
     : best >= T.need ? `It moves ${sp} pixels an hour and shows in ${hits} of ${seen.length} frames, ${best} in a row. That is how a comet behaves.`
     : `It shows in only ${best} frame${best === 1 ? '' : 's'} in a row. Your test asks for ${T.need}. NASA wants at least 5.`;
   box.append(el('p', {className: 'say', textContent: verdict}));
-  box.append(chart(val, v), el('p', {textContent: `Strength in each frame, first to last. Above the dashed line is over ${T.limit} times the noise. Your marks sit within ${F.off.toFixed(1)} pixels of a straight line.${S.timed === false ? ' These files carry no times, so I assumed 12 minutes between frames.' : ''}`}));
+  box.append(chart(val, v), el('p', {textContent: `Strength in each frame, first to last. Above the dashed line is over ${T.limit} times the noise. Your marks sit within ${F.off.toFixed(1)} pixels of a straight line.${S.timed === false ? ' These files carry no times, so 12 minutes between frames is assumed.' : ''}`}));
 }
 
 /* ---- circle something and test it ---- */
@@ -456,16 +456,16 @@ function judged(m) {
   if (tab === 'Circle' && v === pickedView()) panel();
 }
 function words(o, S) { // the headline, then what was seen
-  const n = o.count, some = o.seen && `${o.seen.length} of ${n} frames`, big = o.c.wide ?? o.c.r > 50 * unit(S), tight = big ? ' Your shape is wide, so I may have picked something else in it. Draw tighter around the one you mean.' : '';
+  const n = o.count, some = o.seen && `${o.seen.length} of ${n} frames`, big = o.c.wide ?? o.c.r > 50 * unit(S), tight = big ? ' Your shape is wide, so the test may have picked something else in it. Draw tighter around the one you mean.' : '';
   const moves = o.path && `${o.speed.toFixed(0)} pixels an hour, ${way(o.vx, o.vy)}`;
   const say = {
     comet: `This moves like a comet. It shows in ${some}, going ${moves}.`,
-    maybe: `I can't tell. Something faint may be going ${moves}, in ${some}, but noise can look like this too.`,
-    both: `Two things cross your shape. The stronger one drifts slowly, like a star. The other may be going ${moves}, in ${some}. I drew that one, so step along it and draw tighter around it.`,
+    maybe: `Can't tell. Something faint may be going ${moves}, in ${some}, but noise can look like this too.`,
+    both: `Two things cross your shape. The stronger one drifts slowly, like a star. The other may be going ${moves}, in ${some}. That one is drawn, so step along it and draw tighter around it.`,
     star: `This looks like a star. It drifts ${moves}. ${cam(S).starAt ? `Background stars drift about ${cam(S).starAt} here.` : ''}${tight}`,
     slow: `This moves slowly, ${moves}. ${cam(S).comets ? `Comets here usually do ${cam(S).comets}. ` : ''}It may be a star, a planet or a slow part of the Sun's glow.${tight}`,
     still: `This stays put. It is part of the camera or the Sun's glow, not a comet.${tight}`,
-    gas: `This moves straight out from the Sun, ${moves}. Gas leaving the Sun does that, so I don't count it as a comet.`,
+    gas: `This moves straight out from the Sun, ${moves}. Gas leaving the Sun does that, so it is not counted as a comet.`,
     hit: o.hits && `This looks like a camera hit. It is bright in frame ${o.hits.map(f => f + 1).join(' and ')} only, and nothing carries on from it.`,
     streak: o.streak && `This is a streak, a thin line of light ${o.streak.L} pixels long, and it is in frame ${o.streak.f + 1} only. A comet would show again in the next frames, a little further along. A streak like this is most likely a particle hitting the camera, or a bit of dust or a satellite passing while the picture was taken.`,
     disc: 'This sits on the disc that blocks the Sun. Nothing in the sky shows there, so a dot here is a hit on the camera.',
@@ -478,9 +478,9 @@ function words(o, S) { // the headline, then what was seen
   if (o.kind === 'comet' && !o.known) extra.push('That does not prove it is one. Step through the frames and check by eye.');
   if (['none', 'hit', 'maybe', 'star', 'slow'].includes(o.kind) && o.known !== 'inside') extra.push(cam(S).miss + ' If you see it move along with your own eyes, keep it on your list.');
   if (o.streak && o.kind !== 'streak') extra.push(`There is also a streak in your shape, in frame ${o.streak.f + 1} only. That is most likely a particle hitting the camera, or dust or a satellite passing.`);
-  if (o.cut) extra.push('Your circle was very wide, so I tested what passes near its middle.');
-  if (n < S.n) extra.push(`I tested frames ${o.from + 1} to ${o.from + n}, the ones around where you were.`);
-  if (S.timed === false) extra.push('These files carry no times, so I assumed 12 minutes between frames. Speeds are a guess.');
+  if (o.cut) extra.push('Your circle was very wide, so the test looked at what passes near its middle.');
+  if (n < S.n) extra.push(`Frames ${o.from + 1} to ${o.from + n} were tested, the ones around where you were.`);
+  if (S.timed === false) extra.push('These files carry no times, so 12 minutes between frames is assumed. Speeds are a guess.');
   if (['ccor2', 'cor2', 'cor2b'].includes(S.cam)) extra.push('The limits were set on other cameras. On this camera, trust them less.');
   if (S.own || S.cam === 'other') extra.push('The limits were set on SOHO C2 pictures. On other cameras, trust them less.');
   return {say, extra};
@@ -719,7 +719,7 @@ function panel() {
     const on = S.truth.flatMap((q, f) => q ? [f] : []), a = on[0], b = on[on.length - 1], hours = (S.times[b] - S.times[a]) / 36e5, vx = (S.truth[b][0] - S.truth[a][0]) / hours, vy = (S.truth[b][1] - S.truth[a][1]) / hours;
     const N = notes[S.finder] || {}, msg = p(''), store = o => { notes = readNotes(); notes[S.finder] = {...notes[S.finder], ...o, at: Date.now()}; if (!notes[S.finder].v && !notes[S.finder].note) delete notes[S.finder]; msg.textContent = saveNotes() ? 'Kept on this device.' : 'This browser would not keep it. Copy it before you close the page.'; };
     const box = el('textarea', {id: 'note', rows: 3, maxLength: 2000, value: N.note || '', placeholder: 'Your note', ariaLabel: 'Your note on this track'}); box.oninput = () => store({note: box.value});
-    const say = {known: S.who ? '' : 'A known comet.', star: 'My finder thinks this is a star.', unexplained: 'Unexplained. My finder saw it move, and I have not matched it to anything known.'}[S.label];
+    const say = {known: S.who ? '' : 'A known comet.', star: 'The finder thinks this is a star.', unexplained: 'Unexplained. The finder saw it move, and it has not been matched to anything known.'}[S.label];
     const zoomTo = act(v.zoom > 1 ? 'Whole picture' : 'Zoom to the track', () => { if (v.zoom > 1) v.zoomAt(1); else { const q = S.truth[v.frame] || S.guess?.[v.frame] || S.truth[on[on.length >> 1]]; v.zoomAt(4); v.cx = q[0] / S.W; v.cy = q[1] / S.H; v.zoomAt(4); } panel(); });
     const list = el('textarea', {readOnly: true, rows: 4, value: verdictText(), ariaLabel: 'Your verdicts as text'}), copied = p('');
     body.replaceChildren(h3(`${S.name}, ${low(kindOf(S))}`), p([say, S.note].filter(Boolean).join(' ')),
@@ -830,7 +830,7 @@ function pickSet(id) { // looking starts on the rainbow, with the drawing test r
 function to3d(v) {
   const S = sets.get(v.set), t = new Date(S.times[v.frame]).toISOString(), c = EYE[S.cam || 'soho'];
   tell({type: 'see3d', hash: `v1-d${t.replace(/\D/g, '')}${S.d3 ? '-o' + S.d3 : ''}-c${c}`, craft: S.craft,
-    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.fresh ? 'I marked no comet in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
+    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.fresh ? 'No comet is marked in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
 }
 const HINTS = [
   ['Play the frames. A comet moves in a straight line, a little each frame.', 'Play', () => toggle()],
@@ -852,7 +852,7 @@ function bringIn(text) {
   }
   for (const {id, v, note} of got) { if (all[id]?.v || all[id]?.note) { kept++; continue; } if (v || note.trim()) all[id] = {v, note: note.trim(), at: Date.now()}; }
   notes = all; const saved = saveNotes(); drawLib(); if (views.length) panel();
-  return !got.length ? 'I found no verdicts in that text.' : `${saved ? 'Brought in' : 'Shown until you close the page, because this browser would not keep them:'} ${got.length - kept}.` + (kept ? ` Left ${kept} as they were, because you already have a verdict here.` : '');
+  return !got.length ? 'No verdicts were found in that text.' : `${saved ? 'Brought in' : 'Shown until you close the page, because this browser would not keep them:'} ${got.length - kept}.` + (kept ? ` Left ${kept} as they were, because you already have a verdict here.` : '');
 }
 $('oldgo').onclick = () => { $('oldmsg').textContent = bringIn($('oldtext').value); };
 addEventListener('message', e => {
