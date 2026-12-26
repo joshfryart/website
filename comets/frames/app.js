@@ -590,7 +590,7 @@ function arrange(typing) {
   if (!views.length) st.append(blank());
   const auto = phone ? (views.length > 1 ? 2 : 1) : views.length > 3 || innerWidth > 1300 && views.length > 2 ? 3 : Math.max(1, Math.min(2, views.length));
   st.style.setProperty('--n', cols || auto); st.classList.toggle('solo', one);
-  st.style.setProperty('--fit', Math.max(200, st.clientHeight - (phone && document.body.classList.contains('adj') ? 44 : 130) - 52 * (pickedView() ? shown(pickedView()).filter(a => a.look.map === 'time' || a.look.map === 'rainbow').length : 0)) + 'px');
+  st.style.setProperty('--fit', Math.max(200, st.clientHeight - (phone && document.body.classList.contains('adj') ? 63 : 130) - 52 * (pickedView() ? shown(pickedView()).filter(a => a.look.map === 'time' || a.look.map === 'rainbow').length : 0)) + 'px');
   views.forEach(drawKeys);
   views.forEach((v, i) => { v.ui.box.classList.toggle('on', i === picked); v.ui.pic.classList.toggle('grab', v.zoom > 1 || (marking || asking || circling) && i === picked); v.dirty = true; });
   $('s-all').setAttribute('aria-pressed', scopeAll); $('s-one').setAttribute('aria-pressed', !scopeAll);

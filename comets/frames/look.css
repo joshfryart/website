@@ -22,3 +22,6 @@ dialog{overflow-y:auto}
   #panel{height:52%}body.adj #guide{display:none}
   #tabs button{font-size:15px}
 }
+/* name and frame counter: side by side when both fit, else one under the other. They used to print over each other */
+.solo .cap{flex-wrap:wrap;gap:0 8px}
+.cap b{overflow:hidden;text-overflow:ellipsis}
