@@ -1,0 +1,24 @@
+/* the 2D viewer in the 3D viewer's colours and type. Only looks and the new parts are here */
+:root{--bg:#0b0b0d;--panel:#141418;--lift:#212127;--line:#3b3a42;--ink:#f4f0e8;--dim:#b3aea4;--sun:#ffd64a;--soft:var(--dim);--hot:var(--sun);--pick:var(--ink)}
+body{font-family:Archivo,system-ui,sans-serif}
+button,select,.file{background:var(--lift)}
+button.main{color:#1a1500}
+.load{background:#0b0b0dd9}
+.acts .tools,.acts button:hover{background:var(--lift)}
+.chips button[aria-pressed=true],#scope button[aria-pressed=true],#finds button[aria-pressed=true],#pile .name[aria-pressed=true]{color:#0b0b0d}
+.bars i{background:#77737d}
+.acts{grid-template-columns:1.6fr 1fr 1fr 1fr 1fr}.acts button{min-width:0}
+.sets .mine{color:var(--sun)}
+.one #scope,.one #cols{display:none}
+#guide{padding:10px 16px;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#guide p{margin:0 0 8px;font-size:16px;line-height:1.35}#guide div{display:flex;flex-wrap:wrap;gap:8px}
+[hidden]{display:none!important}
+#craftrow{display:flex;align-items:center;gap:10px;margin:8px 0 4px}#craft{flex:1}
+#old summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#old textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:0 0 8px}
+dialog{overflow-y:auto}
+@media(max-width:760px){
+  header #tool{display:none}
+  #panel{height:52%}body.adj #guide{display:none}
+  #tabs button{font-size:15px}
+}

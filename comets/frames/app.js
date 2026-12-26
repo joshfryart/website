@@ -1,0 +1,892 @@
+{
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const OFF = 64, UNIT = 64, PLAIN = 20000, ASK = new URLSearchParams(window.__ask || location.search), KEY = 'comet-tool-sets-' + (ASK.get('slot') || 1), NOTES = 'comet-frame-viewer-verdicts';
+const NOTE = {cmt0082: 'Bright, easy to see', cmt1759: 'Medium, the finder caught it alone', cmt0323: 'Very faint', cmt0072: 'Medium to faint', cmt1256: 'Very bright, with a tail', cmt0034: 'Faint, moves fast'};
+const ORDER = ['cmt0082', 'cmt1759', 'cmt0072', 'cmt0323', 'cmt0034', 'cmt1256'];
+
+/* ---- looks ---- */
+const BASE = {src: 'sub', blur: 0, wide: 0, sharp: 0, edge: 1.6, despeck: false, map: 'grey', bright: 0, contrast: 1, gamma: 1, hue: 0, span: 300, sat: 1, fade: 0, cut: 0, invert: false, trail: 0, low: -3, top: 12, disc: 0};
+const PRESETS = {
+  'Plain': {src: 'plain'},
+  'Sky removed': {src: 'sub', blur: 0.6, top: 14},
+  'Dots only': {src: 'sub', blur: 0.7, wide: 5, cut: 3, top: 16, low: 0},
+  'Rainbow trail': {src: 'sub', blur: 0.7, wide: 5, map: 'time', trail: 99, cut: 4, low: 0, fade: 0.25, top: 14},
+  'Strength trail': {src: 'sub', blur: 0.7, wide: 5, map: 'rainbow', trail: 99, cut: 4, low: 0, fade: 0.25, top: 14},
+  'SOHO orange': {src: 'plain', map: 'orange', gamma: 0.9},
+  'Heat': {src: 'sub', blur: 1.2, wide: 12, map: 'heat', low: 0, top: 14},
+  'Colour by strength': {src: 'sub', blur: 1, wide: 8, map: 'rainbow', low: 0, top: 10},
+  'Frame change': {src: 'diff', blur: 0.8, map: 'grey', top: 10},
+};
+/* One-tap looks that also black out the suspected stars, and the cameras each one was tested on. */
+const SPOT = {
+  'Stars blacked out': {look: PRESETS['Sky removed'], on: ['soho', 'ccor1'], say: 'Known comets stood out more often this way in a test on GOES-19 and slightly more often on SOHO. It is not shown to find new comets.'},
+  'Your GOES-19 look': {look: {...PRESETS['Sky removed'], map: 'rainbow', contrast: 5}, on: ['ccor1'], say: 'Rainbow by strength, contrast 5, stars blacked out. Known comets stood out more often this way in a test on GOES-19, once zoomed in. It can also hide a faint one, and it is not shown to find new comets.'},
+};
+const SRC = {plain: 'Plain', sub: 'Sky removed', diff: 'Change since last frame'};
+const MAPS = {grey: 'Grey', orange: 'Orange', heat: 'Heat', rainbow: 'Rainbow by strength', time: 'Rainbow by time'};
+const MID = [512, 514], DISC = 160; // middle and size of the disc that blocks the Sun
+/* What differs from camera to camera. unit: how many of this set's pixels make one pixel of the scale the test was set
+   up on. star: slower than the first stays put, between the other two is star drift, in pixels an hour. */
+const CAM = {
+  soho: {unit: 1, drift: [8, 17], starAt: '12 to 13', comets: '24 to 100', below: 20, miss: 'The test misses about half of real comets, mostly the faint ones.',
+    trust: 'I checked it with drawn shapes on 40 known comets it was not set up on. Shapes drawn close to the comet or along its trail caught 244 of 480. Wide shapes caught 85 of 240. On empty sky it wrongly said comet 1 time in 480 for close shapes and 4 in 240 for wide ones.'},
+  ccor1: {unit: 1, star: [3, 5, 11], drift: [3, 13], starAt: '7 to 9', comets: '10 to 45', below: 10, slowStart: true, miss: 'On GOES-19 the test misses about 4 of 5 reported comets, because most are too faint for it.', trust: 'I checked it on 27 comets that people reported in GOES-19 pictures, none used to set it up. Background stars are taken out first. Shapes drawn close to the comet or along its trail caught 60 of 324, nearly all from the same 6 comets, so only the brighter ones show. Wide shapes caught 6 of 54. It never said comet on empty sky, in 378 tries.'},
+  ccor2: {unit: 1, star: [2, 3, 9], drift: [2.5, 10], starAt: '6', comets: '9 to 35', below: 7, slowStart: true, miss: 'I have not measured the test on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses the limits set on GOES-19 pictures, with background stars taken out first, so take its answers here as a hint only.'},
+  cor2: {unit: 1, star: [2, 3, 8], drift: [2.5, 8], starAt: '5', comets: '9 to 40', below: 6, slowStart: true, miss: 'I have not measured the test on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses limits set on other cameras, with background stars taken out first, so take its answers here as a hint only.'},
+  other: {unit: 1, drift: [2, 20], starAt: '', comets: '', below: 0, miss: 'I have not measured the test on this camera, so it may miss real comets.', trust: 'Not measured on this camera. The limits were set on SOHO C2 pictures, so take its answers here as a hint only.'},
+};
+const cam = S => CAM[S.own ? 'other' : S.cam === 'cor2b' ? 'cor2' : S.cam || 'soho'], unit = S => S.own ? S.W / 1024 : cam(S).unit;
+const fresh = S => ({...TEST, star: cam(S).below || TEST.star});
+const KIND = {known: 'Known comet', star: 'Star', unexplained: 'Unexplained'}, kindOf = S => KIND[S.label] + (S.who ? ', ' + S.who : ''), scoreOf = S => S.score ? 'Score ' + S.score : 'No score given', low = t => t[0].toLowerCase() + t.slice(1);
+const VERDICT = {comet: 'Looks like a comet', not: 'Not a comet', unsure: 'Not sure'};
+const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
+const DOTS = {src: 'sub', blur: 0.7, wide: 5, sharp: 0, edge: 1.6, despeck: false};
+const TEST = {limit: 4.5, reach: 3, need: 5, star: 20};
+const look = name => ({...BASE, ...PRESETS[name]});
+/* A view is a pile of looks. The bottom one is v.look, with v.base saying how strong it is and whether it shows.
+   Each entry of v.over is {look, amt, on, mode} and is laid on top in order. v.lay is the one the tools change. */
+const MODES = {add: 'Add its light', cover: 'See-through', both: 'Only where both light up'}, MOST = 4;
+const pile = v => [{look: v.look, own: v.base}, ...v.over.map(o => ({look: o.look, own: o}))];
+const shown = v => pile(v).filter(a => a.own.on && a.own.amt > 0);
+const edited = v => pile(v)[v.lay] || pile(v)[v.lay = 0];
+const trails = v => shown(v).some(a => a.look.trail > 0);
+const eye = v => shown(v).map(a => a.look).find(L => L.src !== 'plain') || v.look; // the look to measure taps in
+const nameOf = L => Object.keys(PRESETS).find(n => { const q = look(n); return Object.keys(q).every(k => k === 'disc' || q[k] === L[k]); }) || `${SRC[L.src]}, ${MAPS[L.map].toLowerCase()}${L.trail ? ', trail' : ''}`;
+
+/* ---- state ---- */
+let views = [], picked = 0, scopeAll = true, cols = 0, solo = false, tab = 'Look', nextId = Date.now() % 1e10, marking = false, asking = false, circling = false, testing = null, last = null;
+let past = [], notes = {}, finderGone = false;
+const sets = new Map();     // id -> {meta, W, H, n, times, truth, range, have[], ...}
+const layers = new Map();   // key|frame -> {full, half}, oldest first
+let layerBytes = 0;
+const BUDGET = ((navigator.deviceMemory || 4) >= 8 ? 520 : 300) * 1e6;
+const filterKey = p => [p.src, p.blur, p.src === 'plain' ? 0 : p.wide, p.sharp, p.sharp ? p.edge : 0, +p.despeck].join('|');
+const pickedView = () => views[picked];
+const save = () => ({v: 2, views: views.filter(v => !sets.get(v.set)?.own).map(({set, look, base, over, lay, frame, speed, zoom, cx, cy, marks, truth, test, finds, sel, stars}) => ({set, look, base, over, lay, frame, speed, zoom, cx, cy, marks, truth, test, finds, sel, stars})), picked, scopeAll, cols});
+let saveTimer;
+const keep = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { const d = save(); if (!d.views.length) return; last = d; try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {} }, 400); };
+window.claude?.hot?.snapshot?.(save);
+
+/* ---- workers: each set lives in one of them ---- */
+const pool = Array.from({length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))}, () => {
+  const w = new Worker('worker.js'); w.busy = 0; w.load = 0;
+  w.onmessage = e => heard(w, e.data);
+  w.onerror = e => { for (const v of views) v.msg = 'The picture engine stopped: ' + (e.message || 'could not start'); views.forEach(paintMsg); };
+  return w;
+});
+function heard(w, m) {
+  const S = sets.get(m.id);
+  if (m.type === 'layer') {
+    w.busy--; waiting.delete(m.key + '|' + m.f);
+    if (S) {
+      layers.set(m.key + '|' + m.f, m); layerBytes += m.full.byteLength + m.half.byteLength;
+      for (const [k, l] of layers) { if (layerBytes <= BUDGET) break; if (needed.has(k)) continue; layers.delete(k); layerBytes -= l.full.byteLength + l.half.byteLength; }
+      for (const v of views) if (v.set === m.id) v.dirty = true;
+      if (tab === 'Test' && m.key === `${m.id}|${filterKey(DOTS)}` && pickedView()?.set === m.id) testSoon();
+    }
+    pump();
+  } else if (m.type === 'ready') { S.range = m.range; S.ready = true; pump(); }
+  else if (m.type === 'have') { S.have[m.f] = true; views.forEach(v => v.set === m.id && (v.dirty = true)); pump(); if (tab === 'Circle' && pickedView()?.set === m.id) showFind(); }
+  else if (m.type === 'judging') { if (testing?.tag === m.tag) { testing.done = m.done; testing.total = m.total; showFind(); } }
+  else if (m.type === 'judged') judged(m);
+  else if (m.type === 'starring' || m.type === 'stars') {
+    if (!S) return;
+    if (m.type === 'stars') { S.stars = m; S.finding = null; for (const v of views) if (v.set === m.id) v.dirty = true; } else S.finding = m;
+    for (const v of views) if (v.set === m.id) paintMsg(v); starNote?.();
+  }
+  else if (m.type === 'reading') $('libmsg').textContent = `Reading ${m.done} of ${m.total} files`;
+  else if (m.type === 'imported') {
+    const t0 = m.times.every(t => t != null) ? m.times : null;
+    Object.assign(S, {W: m.W, H: m.H, n: m.n, times: t0 || m.times.map((_, i) => i * 720e3), timed: !!t0, have: Array(m.n).fill(true), truth: [], range: m.range, ready: true, busy: false});
+    S.note = `${m.n} frames` + (m.shrunk > 1 ? `, shrunk ${m.shrunk} times` : '');
+    $('libmsg').textContent = m.skipped ? `Opened. ${m.skipped} left out: not readable, or a different size.` : 'Opened.';
+    change(); openView(m.id, m.n > 2 ? 'Sky removed' : 'Plain'); $('lib').close(); drawLib();
+  } else if (m.type === 'failed') {
+    if (m.was === 'layer') { w.busy--; waiting.delete(m.key + '|' + m.f); pump(); }
+    if (m.was === 'stars') { if (S) { S.stars = {v: null, text: m.text}; S.finding = null; for (const v of views) if (v.set === m.id) paintMsg(v); starNote?.(); } }
+    else if (m.was === 'judge') { testing = null; findMsg = 'The test stopped: ' + m.text; showFind(); }
+    else if (m.was === 'import') { sets.delete(m.id); $('libmsg').textContent = m.text + '.'; }
+    else for (const v of views) if (v.set === m.id) { v.msg = 'A frame failed to load: ' + m.text; paintMsg(v); }
+  }
+}
+
+/* ---- loading the built-in sets ---- */
+async function load(id) {
+  const S = sets.get(id);
+  if (S.started || S.own) return;
+  S.started = true; S.got = 0;
+  S.worker = pool.reduce((a, b) => b.load < a.load ? b : a); S.worker.load++;
+  const grab = async (path, size) => {
+    for (let t = 0; ; t++) try {
+      const r = await fetch(path); if (!r.ok) throw Error(r.status);
+      const b = await r.arrayBuffer(); S.got += size; views.forEach(v => v.set === id && paintMsg(v)); return b;
+    } catch (e) { if (t > 1) throw e; await new Promise(r => setTimeout(r, 800)); }
+  };
+  try {
+    const bg = await grab(`${S.dir}/bg.png`, S.sizes[0]);
+    S.worker.postMessage({type: 'bg', id, bytes: bg, mx: S.mx, k: S.k}, [bg]);
+    let i = 0;
+    const lane = async () => { while (i < S.n) { const f = i; i += 8; const sz = S.sizes.slice(f + 1, Math.min(f + 8, S.n) + 1), all = await grab(`${S.dir}/f${String(f).padStart(2, '0')}.webp`, sz.reduce((a, b) => a + b)); let at = 0; if (all.byteLength !== sz.reduce((a, b) => a + b)) throw Error('size'); sz.forEach((n, j) => { const b = all.slice(at, at += n); S.worker.postMessage({type: 'frame', id, f: f + j, bytes: b}, [b]); }); } };
+    await Promise.all([lane(), lane(), lane()]);
+  } catch (e) { S.started = false; views.forEach(v => { if (v.set === id) { v.msg = 'Could not load this set. Close it and add it again.'; paintMsg(v); } }); }
+}
+function paintMsg(v) {
+  const S = sets.get(v.set); if (!v.ui) return;
+  v.ui.load.textContent = v.msg || (S.own || S.got >= S.total ? (v.stars.on && S.finding ? starText(S) : '') : `Loading ${(S.got / 1e6).toFixed(1)} of ${(S.total / 1e6).toFixed(1)} MB`);
+}
+
+/* ---- suspected stars ---- */
+let starNote = null; // refreshes the line in the panel
+const starText = S => S.stars ? S.stars.v ? `Stars here drift ${Math.hypot(...S.stars.v).toFixed(1)} pixels ${S.timed === false ? 'every 5 frames' : 'an hour'}, ${way(...S.stars.v)}. Light that follows that drift is grey.` : S.stars.text ? 'The star check stopped: ' + S.stars.text : 'I found no shared star drift in this set, so nothing is turned grey.' : S.finding ? `Finding the stars, ${Math.round(100 * S.finding.done / S.finding.total)}%` : 'Finding the stars once the frames are in';
+function askStars() {
+  for (const v of views) { const S = sets.get(v.set); if (!v.stars.on || S.stars || S.finding || !S.ready || !S.n) continue;
+    let all = true; for (let f = 0; f < S.n; f++) if (!S.have[f]) all = false; if (!all) continue;
+    const k = S.own ? S.W / 1024 : 1; S.finding = {done: 0, total: 1};
+    S.worker.postMessage({type: 'stars', id: v.set, times: S.times, mid: S.mid, disc: S.disc, unit: S.cam ? cam(S).unit : undefined, range: cam(S).drift.map(x => x * k)}); paintMsg(v); }
+}
+/* a setup is everything but what belongs to one place in the picture: drawn shapes, marks, zoom and the Sun cover stay */
+function takeSetup(to, from) {
+  const {look, base, over, lay, stars, test} = structuredClone({look: from.look, base: from.base, over: from.over, lay: from.lay, stars: from.stars, test: from.test}), A = sets.get(to.set), B = sets.get(from.set);
+  if (cam(A) !== cam(B)) test.star = to.test.star; // a star's speed in pixels differs from camera to camera
+  Object.assign(to, {look: {...look, disc: to.look.disc}, base, over, lay, stars, test});
+}
+
+/* ---- which layers are wanted, nearest first ---- */
+const waiting = new Set(); let needed = new Set();
+function window_(v, L = v.look) { // frames that make up the trail, oldest first
+  const S = sets.get(v.set), a = [];
+  if (!L.trail) return [v.frame];
+  if (L.trail >= S.n) for (let f = 0; f < S.n; f++) a.push(f);
+  else for (let f = Math.max(0, v.frame - L.trail); f <= v.frame; f++) a.push(f);
+  return a;
+}
+function pump() {
+  if (asleep) return;
+  askStars();
+  const want = [], add = (rank, S, id, p, f) => {
+    if (f < 0 || f >= S.n || !S.ready || !S.have[f] || (p.src === 'diff' && f && !S.have[f - 1])) return;
+    const key = `${id}|${filterKey(p)}`; needed.add(key + '|' + f);
+    if (!layers.has(key + '|' + f) && !waiting.has(key + '|' + f)) want.push({rank, S, id, p, f, key});
+  };
+  needed = new Set();
+  views.forEach((v, i) => {
+    const S = sets.get(v.set); if (!S?.ready) return;
+    const near = i === picked ? 0 : 1;
+    for (const {look: L} of shown(v)) {
+      for (const f of window_(v, L)) add(f === v.frame ? near : 10 + near + Math.abs(f - v.frame) / 100, S, v.set, L, f);
+      for (let d = 1; d < S.n; d++) add(20 + near + d, S, v.set, L, (v.frame + d) % S.n);
+    }
+    if (tab === 'Test' && i === picked) for (let f = 0; f < S.n; f++) if (f === v.frame || v.ask || Object.keys(v.marks).length > 1) add(f === v.frame ? 2 : 5, S, v.set, DOTS, f);
+  });
+  want.sort((a, b) => a.rank - b.rank);
+  // frames further ahead are only worth making while there is room for them
+  const room = () => layerBytes + waiting.size * 2.7e6 < BUDGET;
+  for (const j of want) {
+    if (j.S.worker.busy > 1 || (j.rank >= 20 && !room())) continue;
+    j.S.worker.busy++; waiting.add(j.key + '|' + j.f);
+    j.S.worker.postMessage({type: 'layer', id: j.id, f: j.f, key: j.key, p: {...j.p}});
+  }
+}
+
+/* ---- colour ---- */
+function hsv(h, s, v) {
+  h = ((h % 360) + 360) % 360 / 60;
+  const f = n => { const k = (n + h) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [f(5), f(3), f(1)];
+}
+const RAMP = {
+  orange: [[0, 0, 0], [0.45, 0.09, 0], [0.92, 0.36, 0.03], [1, 0.72, 0.3], [1, 1, 0.9]],
+  heat: [[0, 0, 0], [0.32, 0.04, 0.4], [0.82, 0.14, 0.3], [1, 0.55, 0.1], [1, 1, 0.8]],
+};
+function ramp(r, x) { const t = x * (r.length - 1), i = Math.min(r.length - 2, t | 0), f = t - i; return r[i].map((a, c) => a + (r[i + 1][c] - a) * f); }
+function toHsv([r, g, b]) {
+  const M = Math.max(r, g, b), d = M - Math.min(r, g, b);
+  const h = !d ? 0 : M === r ? ((g - b) / d) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, M ? d / M : 0, M];
+}
+const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const BINS = 8192;
+function strength(L, S) { // layer value (in steps of 8) -> 0..1
+  const t = new Float32Array(BINS), plain = L.src === 'plain';
+  const [a, b] = plain ? [S.range[0] * 0.9, S.range[1] * 1.05] : [L.low, Math.max(L.low + 0.5, L.top)];
+  for (let i = 0; i < BINS; i++) {
+    const v = plain ? i * 8 / PLAIN : i * 8 / UNIT - OFF;
+    let x = (v - a) / Math.max(1e-6, b - a) + L.bright;
+    x = Math.min(1, Math.max(0, (x - 0.35) * L.contrast + 0.35));
+    if (L.contrast !== 1 && x < 0) x = 0;
+    if (!plain && L.cut > 0) x *= smooth(L.cut - 0.4, L.cut + 0.4, v);
+    t[i] = x ** (1 / L.gamma);
+  }
+  return t;
+}
+function colourOf(L, x, hue) {
+  let c;
+  if (L.map === 'grey') c = [x, x, x];
+  else if (L.map === 'rainbow' && L.cut > 0 && !x) c = [0, 0, 0]; // hidden means black
+  else if (L.map === 'time') c = hsv(hue, L.sat * (1 - L.fade + L.fade * smooth(0.15, 0.6, x)), x);
+  else {
+    c = L.map === 'rainbow' ? hsv(240 - L.span * 0.8 * x, 1, Math.min(1, 0.12 + x * 1.3)) : ramp(RAMP[L.map], x);
+    const [h, s, v] = toHsv(c); c = hsv(h + L.hue, Math.min(1, s * L.sat) * (1 - L.fade + L.fade * smooth(0.15, 0.6, x)), v);
+  }
+  return L.invert ? c.map(u => 1 - Math.min(1, u)) : c;
+}
+const hueAt = (L, S, f) => L.hue + L.span * (S.n > 1 ? f / (S.n - 1) : 0);
+const made = new WeakMap(); // look -> its colour table and last picture
+const madeFor = L => { let m = made.get(L); if (!m) made.set(L, m = {}); return m; };
+function table(v, S, L) { // 16-bit value / 8 -> packed screen colour
+  const M = madeFor(L), id = JSON.stringify(L) + (L.map === 'time' ? v.frame : '') + S.range;
+  if (M.tid === id) return M.tab;
+  const x = strength(L, S), h = hueAt(L, S, v.frame), t = new Uint32Array(BINS);
+  for (let i = 0; i < BINS; i++) { const [r, g, b] = colourOf(L, x[i], h); t[i] = 255 << 24 | b * 255 << 16 | g * 255 << 8 | r * 255; }
+  M.tid = id; return M.tab = t;
+}
+
+/* ---- drawing ---- */
+const geo = (v, S, size) => { const s = size / Math.max(S.W, S.H) * v.zoom; return {s, x0: v.cx * S.W - size / 2 / s, y0: v.cy * S.H - size / 2 / s}; };
+function draw(v) {
+  const S = sets.get(v.set), ui = v.ui;
+  v.dirty = false;
+  if (!S?.ready) return;
+  overlay(v, S);
+  const css = ui.pic.clientWidth * (devicePixelRatio || 1), size = css > 640 ? 1024 : 512, all = shown(v);
+  const pics = all.map(a => render(v, S, a.look, size));
+  // while a layer is still being made, keep the last full picture, or start with the layers that are there
+  if (all.length && (pics.every(a => !a) || pics.some(a => !a) && ui.whole)) return;
+  if (ui.cv.width !== size) ui.cv.width = ui.cv.height = size;
+  const g = ui.g, img = ui.img?.width === size ? ui.img : ui.img = g.createImageData(size, size), out = new Uint32Array(img.data.buffer);
+  blend(out, pics, all.map(a => a.own));
+  ui.whole = pics.every(Boolean);
+  g.putImageData(img, 0, 0);
+}
+function blend(out, pics, own) { // lay the pictures on each other, bottom first
+  const O = new Uint8ClampedArray(out.buffer); let first = true;
+  pics.forEach((P, j) => {
+    if (!P) return;
+    const a = own[j].amt, mode = own[j].mode, D = new Uint8ClampedArray(P.buffer), n = O.length;
+    if (first && a === 1) out.set(P);
+    else if (first) for (let i = 0; i < n; i += 4) { O[i] = D[i] * a; O[i + 1] = D[i + 1] * a; O[i + 2] = D[i + 2] * a; O[i + 3] = 255; }
+    else if (mode === 'cover') for (let i = 0; i < n; i++) O[i] += (D[i] - O[i]) * a;
+    else if (mode === 'both') for (let i = 0; i < n; i += 4) for (let c = i; c < i + 3; c++) O[c] = O[c] * (1 - a + a * D[c] / 255);
+    else for (let i = 0; i < n; i += 4) for (let c = i; c < i + 3; c++) O[c] = O[c] + D[c] * a * (1 - O[c] / 255);
+    first = false;
+  });
+  if (first) out.fill(255 << 24);
+}
+function render(v, S, L, size) { // one look as a picture, or null while its frames are not made yet
+  const key = `${v.set}|${filterKey(L)}`, list = window_(v, L).map(f => [f, layers.get(key + '|' + f)]).filter(a => a[1]);
+  const cur = layers.get(key + '|' + v.frame);
+  if (!L.trail && !cur || !list.length) return null;
+  const G = v.stars.on && S.stars?.v ? S.stars : null, mem = madeFor(L), tag = [key, size, v.zoom, v.cx, v.cy, list.map(a => a[0]), JSON.stringify(L), S.range, G ? v.stars.amt : ''].join('/');
+  if (mem.tag === tag) return mem.out;
+  const out = mem.out?.length === size * size ? mem.out : mem.out = new Uint32Array(size * size);
+  mem.tag = tag;
+  const {s, x0, y0} = geo(v, S, size), useHalf = s < 0.76, W = useHalf ? S.W >> 1 : S.W, H = useHalf ? S.H >> 1 : S.H, q = useHalf ? 0.5 : 1;
+  const xs = new Int32Array(size); for (let x = 0; x < size; x++) { const u = Math.floor((x0 + (x + 0.5) / s) * q); xs[x] = u >= 0 && u < W ? u : -1; }
+  const black = 255 << 24, dim = !G ? 0 : L.src === 'plain' ? 1 : v.stars.amt, M8 = f => G ? useHalf ? G.half[f] : G.full[f] : null;
+  const over = (c, g) => { const a = Math.max(c & 255, c >> 8 & 255, c >> 16 & 255) / 255, k = g * (1 - a) * 255; return black | (c >> 16 & 255) + k << 16 | (c >> 8 & 255) + k << 8 | (c & 255) + k; }; // grey only where there is no colour
+  if (L.trail && list.length) {
+    const st = strength(L, S), n = list.length, D = list.map(a => useHalf ? a[1].half : a[1].full), K = G && list.map(a => M8(a[0])), none = L.invert ? black | 0xffffff : black;
+    const time = L.map === 'time', C = list.map(([f]) => time ? hsv(hueAt(L, S, f), L.sat, 1) : null), one = time ? null : table(v, S, L);
+    let low = 0; while (low < BINS && st[low] <= 0.004) low++;
+    low *= 8;
+    for (let y = 0, o = 0; y < size; y++) {
+      const u = Math.floor((y0 + (y + 0.5) / s) * q);
+      if (u < 0 || u >= H) { out.fill(black, o, o += size); continue; }
+      const p = u * W;
+      for (let x = 0; x < size; x++, o++) {
+        const i = xs[x]; if (i < 0) { out[o] = black; continue; }
+        let g = 0;
+        if (K) for (let k = 0; k < n; k++) if (K[k][p + i]) { const t = st[D[k][p + i] >> 3]; if (t > g) g = t; }
+        g *= dim;
+        if (!time && K) { let m = 0; for (let k = 0; k < n; k++) { const a = K[k][p + i] ? 0 : D[k][p + i]; if (a > m) m = a; }
+          if (!L.invert) out[o] = over(m ? one[m >> 3] : black, g); else { const d = m ? st[m >> 3] : 0, w = 255 * (1 - g); out[o] = g > d ? black | w << 16 | w << 8 | w : m ? one[m >> 3] : none; } continue; }
+        if (!time) { let m = 0; for (let k = 0; k < n; k++) { const a = D[k][p + i]; if (a > m) m = a; } out[o] = m ? one[m >> 3] : black; continue; }
+        let r = 0, gg = 0, b = 0, m = 0; // frames add up, so something that stays put turns white and a mover keeps its colours
+        for (let k = 0; k < n; k++) { const a = D[k][p + i]; if (a >= low && a && !(K && K[k][p + i])) { const t = st[a >> 3], c = C[k]; r += t * c[0]; gg += t * c[1]; b += t * c[2]; if (t > m) m = t; } }
+        if (L.fade && m < 0.6) { const w = 1 - L.fade + L.fade * smooth(0.15, 0.6, m), l = Math.max(r, gg, b); r = l + (r - l) * w; gg = l + (gg - l) * w; b = l + (b - l) * w; }
+        const M = Math.max(r, gg, b); if (M > 1) { r /= M; gg /= M; b /= M; } if (g) { const w = g * (1 - Math.min(1, M)); r += w; gg += w; b += w; }
+        if (L.invert) { r = 1 - r; gg = 1 - gg; b = 1 - b; }
+        out[o] = black | b * 255 << 16 | gg * 255 << 8 | r * 255;
+      }
+    }
+  } else {
+    const D = useHalf ? cur.half : cur.full, t = table(v, S, L), K = M8(v.frame), tg = K && strength(L, S).map(x => { x *= dim; return 255 * (L.invert ? 1 - x : x); });
+    for (let y = 0, o = 0; y < size; y++) {
+      const u = Math.floor((y0 + (y + 0.5) / s) * q);
+      if (u < 0 || u >= H) { out.fill(black, o, o += size); continue; }
+      const p = u * W;
+      for (let x = 0; x < size; x++, o++) { const i = xs[x], a = i < 0 ? 0 : D[p + i]; if (a && K && K[p + i]) { const w = tg[a >> 3] | 0; out[o] = black | w << 16 | w << 8 | w; } else out[o] = a ? t[a >> 3] : black; }
+    }
+  }
+  return out;
+}
+function overlay(v, S) {
+  const c = v.ui.ov, k = devicePixelRatio || 1, size = Math.round(v.ui.pic.clientWidth * k); if (!size) return;
+  if (c.width !== size) c.width = c.height = size;
+  const g = c.getContext('2d'); g.clearRect(0, 0, size, size);
+  const {s, x0, y0} = geo(v, S, size), at = (x, y) => [(x + 0.5 - x0) * s, (y + 0.5 - y0) * s];
+  const ring = ([x, y], r, col, dash = []) => { g.beginPath(); g.arc(x, y, r * k, 0, 7); g.setLineDash(dash.map(d => d * k)); g.lineWidth = 4 * k; g.strokeStyle = '#000a'; g.stroke(); g.lineWidth = 2 * k; g.strokeStyle = col; g.stroke(); };
+  if (v.look.disc) { const [x, y] = at(...(S.mid || [S.W / 2 - 0.5, S.H / 2 - 0.5])); g.setLineDash([]); g.beginPath(); g.arc(x, y, v.look.disc * s, 0, 7); g.fillStyle = '#26262b'; g.fill(); }
+  if (v.ask) ring(at(...v.ask), 11, '#ffd23f');
+  if (v.truth && S.truth[v.frame]) ring(at(...S.truth[v.frame]), 13, '#fff');
+  else if (v.truth && S.guess?.[v.frame]) ring(at(...S.guess[v.frame]), 13, '#fff', [3, 4]);
+  if (v.truth && S.rep?.[v.frame]) { const [x, y] = at(...S.rep[v.frame]), h = 9 * k; for (const [wide, col] of [[4, '#000a'], [2, '#5fd3ff']]) { g.setLineDash([]); g.beginPath(); g.moveTo(x - h, y - h); g.lineTo(x + h, y - h); g.lineTo(x + h, y + h); g.lineTo(x - h, y + h); g.closePath(); g.lineWidth = wide * k; g.strokeStyle = col; g.stroke(); } }
+  if (tab === 'Circle' && v === pickedView()) {
+    const big = (c, col, dash = []) => {
+      if (!c.p) return ring(at(c.x, c.y), c.r * s / k, col, dash);
+      g.beginPath(); c.p.forEach((a, i) => i ? g.lineTo(...at(...a)) : g.moveTo(...at(...a))); if (!c.line) g.closePath();
+      g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); if (c.line) { g.lineWidth = 2 * c.line * s; g.strokeStyle = '#ffd23f2e'; g.stroke(); }
+      g.setLineDash(dash.map(d => d * k)); g.lineWidth = 4 * k; g.strokeStyle = '#000a'; g.stroke(); g.lineWidth = 2 * k; g.strokeStyle = col; g.stroke(); g.lineCap = 'butt';
+    }, o = v.finds.find(u => u.id === v.sel);
+    if (v.draft) big(v.draft, '#ffd23f'); else if (o) {
+      big(o.c, '#ffd23f', [6, 5]);
+      const q = o.path?.[v.frame - o.from];
+      if (o.path) { g.setLineDash([3 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = '#8fe3dc99'; g.beginPath(); g.moveTo(...at(...o.path[0])); g.lineTo(...at(...o.path[o.path.length - 1])); g.stroke(); }
+      if (o.streak?.f === v.frame) { // a thin box around the streak
+        const a = at(...o.streak.a), b = at(...o.streak.b), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = 8 * k, ux = (b[0] - a[0]) / L * e, uy = (b[1] - a[1]) / L * e;
+        g.setLineDash([]); g.beginPath(); g.moveTo(a[0] - ux - uy, a[1] - uy + ux); g.lineTo(b[0] + ux - uy, b[1] + uy + ux); g.lineTo(b[0] + ux + uy, b[1] + uy - ux); g.lineTo(a[0] - ux + uy, a[1] - uy - ux); g.closePath(); g.lineWidth = 2 * k; g.strokeStyle = '#8fe3dc'; g.stroke();
+      }
+      if (q) ring(at(...q), 10, '#8fe3dc', o.seen.includes(v.frame) ? [] : [3, 4]);
+    }
+    if (v.stroke?.length > 1) { g.setLineDash([]); g.lineWidth = 3 * k; g.strokeStyle = '#ffd23f'; g.beginPath(); v.stroke.forEach((a, i) => i ? g.lineTo(...at(...a)) : g.moveTo(...at(...a))); g.stroke(); }
+  }
+  const F = fit(v, S), m = v.marks[v.frame];
+  if (F && !F.still) { const a = at(...F.at(0)), b = at(...F.at(S.n - 1)); g.setLineDash([3 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = '#8fe3dc99'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
+  if (m) ring(at(...m), 9, '#8fe3dc'); else if (F) ring(at(...F.at(v.frame)), 9, '#8fe3dc', [3, 4]);
+}
+
+/* ---- straight-line test ---- */
+function fit(v, S) {
+  const k = Object.keys(v.marks).map(Number).filter(f => f < S.n); if (k.length < 2) return null;
+  const t = f => (S.times[f] - S.times[0]) / 36e5, mt = k.reduce((a, f) => a + t(f), 0) / k.length;
+  const line = c => { const m = k.reduce((a, f) => a + v.marks[f][c], 0) / k.length; let u = 0, w = 0; for (const f of k) { u += (t(f) - mt) * (v.marks[f][c] - m); w += (t(f) - mt) ** 2; } return [m, w ? u / w : 0]; };
+  const [mx, vx] = line(0), [my, vy] = line(1), at = f => [mx + vx * (t(f) - mt), my + vy * (t(f) - mt)];
+  const off = Math.max(...k.map(f => Math.hypot(at(f)[0] - v.marks[f][0], at(f)[1] - v.marks[f][1]))), speed = Math.hypot(vx, vy);
+  return {at, off, speed, n: k.length, still: speed < 1};
+}
+function level(S, key, f, x, y, R) { // strongest value near a spot, in times the noise; null while not made yet
+  const l = layers.get(key + f); if (!l) return null;
+  let m = 0, seen = false; const n = Math.ceil(R); x = Math.round(x); y = Math.round(y);
+  for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < S.W && Y < S.H && i * i + j * j < R * R + 4) { const q = l.full[Y * S.W + X]; if (q) { seen = true; m = Math.max(m, q); } } }
+  return seen ? Math.max(0, m / UNIT - OFF) : NaN;
+}
+function chart(val, v, T = v.test, from = 0) {
+  const seen = val.filter(x => x === x && x !== null), top = Math.max(2 * T.limit, ...seen), bars = el('div', {className: 'bars', role: 'img', ariaLabel: 'Strength in each frame'});
+  val.forEach((x, f) => { const i = el('i', {title: `Frame ${f + from + 1}: ${x >= 0 && x !== null ? x.toFixed(1) : 'no data'}`, className: (x >= T.limit ? 'hit' : '') + (f + from === v.frame ? ' now' : '')}); i.style.height = (x || 0) / top * 100 + '%'; bars.append(i); });
+  const u = el('u'); u.style.bottom = T.limit / top * 100 + '%'; bars.append(u); return bars;
+}
+function showDot() {
+  const v = pickedView(), box = $('dot'); if (!v || !box) return;
+  if (!v.ask) { box.replaceChildren(); return; }
+  const S = sets.get(v.set), T = v.test, key = `${v.set}|${filterKey(DOTS)}|`, val = [];
+  for (let f = 0; f < S.n; f++) val.push(level(S, key, f, v.ask[0], v.ask[1], T.reach));
+  if (val.some(x => x === null)) { box.replaceChildren(el('p', {className: 'say', textContent: 'Checking every frame.'})); return; }
+  const hit = val.flatMap((x, f) => x >= T.limit ? [f + 1] : []), mid = S.mid || [S.W / 2, S.H / 2];
+  const onDisc = S.mid && Math.hypot(v.ask[0] - mid[0], v.ask[1] - mid[1]) < S.disc - 5;
+  const say = !hit.length ? 'Nothing here is stronger than your limit.'
+    : hit.length > S.n * 0.7 ? `In ${hit.length} of ${S.n} frames at the same spot. It stays put, so it is not a comet.`
+    : (hit.length === 1 ? `Only in frame ${hit[0]} at this spot.` : `In frames ${hit.join(', ')} at this spot.`) + (onDisc ? ' It sits on the disc that blocks the Sun, so it is a hit on the camera and not in the sky.' : ' It is either moving or a one-off hit on the camera. Step the frames. If it moves along, mark it on two of them below.');
+  box.replaceChildren(el('p', {className: 'say', textContent: say}), chart(val, v));
+}
+let testTimer; const testSoon = () => { testTimer ??= setTimeout(() => { testTimer = null; if (tab === 'Test') { showTest(); showDot(); } }, 60); };
+function showTest() {
+  const v = pickedView(), box = $('result'); if (!v || !box) return;
+  const S = sets.get(v.set), T = v.test, n = Object.keys(v.marks).length, F = fit(v, S);
+  box.replaceChildren();
+  if (!F) { box.append(el('p', {textContent: n ? 'One spot marked. Step a few frames on and mark the same thing again.' : 'Mark the same dot on two or more frames. I then draw its line and measure every frame along it.'})); return; }
+  const key = `${v.set}|${filterKey(DOTS)}|`, val = [];
+  for (let f = 0; f < S.n; f++) val.push(level(S, key, f, ...F.at(f), T.reach));
+  const ready = val.every(x => x !== null), seen = val.filter(x => x === x && x !== null), hits = seen.filter(x => x >= T.limit).length;
+  let run = 0, best = 0; for (const x of val) { run = x >= T.limit ? run + 1 : 0; best = Math.max(best, run); }
+  const sp = F.speed.toFixed(0), C = cam(S);
+  const verdict = !ready ? 'Measuring every frame.' : F.still ? 'This stays put. It is part of the camera or the Sun, not a comet.'
+    : C.starAt && F.speed < T.star ? `It moves ${sp} pixels an hour. Background stars drift at about ${C.starAt} here, so this is probably a star.`
+    : best >= T.need ? `It moves ${sp} pixels an hour and shows in ${hits} of ${seen.length} frames, ${best} in a row. That is how a comet behaves.`
+    : `It shows in only ${best} frame${best === 1 ? '' : 's'} in a row. Your test asks for ${T.need}. NASA wants at least 5.`;
+  box.append(el('p', {className: 'say', textContent: verdict}));
+  box.append(chart(val, v), el('p', {textContent: `Strength in each frame, first to last. Above the dashed line is over ${T.limit} times the noise. Your marks sit within ${F.off.toFixed(1)} pixels of a straight line.${S.timed === false ? ' These files carry no times, so I assumed 12 minutes between frames.' : ''}`}));
+}
+
+/* ---- circle something and test it ---- */
+let findMsg = '';
+const WAY = ['right', 'down and right', 'down', 'down and left', 'left', 'up and left', 'up', 'up and right'];
+const way = (x, y) => WAY[(Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8];
+const names = a => { const o = []; for (const f of a) { const u = o[o.length - 1]; if (u && u[1] === f) u[1] = f + 1; else o.push([f + 1, f + 1]); } return o.map(([a, b]) => a === b ? a : `${a} to ${b}`).join(', '); };
+const LIT = o => ['comet', 'maybe', 'both', 'gas'].includes(o.kind);
+const LABEL = {known: 'Known comet, found', track: 'Matches the marked track', comet: 'Moves like a comet', maybe: "Can't tell", both: 'Two things, draw tighter', streak: 'Streak in one frame', star: 'Looks like a star', slow: 'Slow mover', still: 'Stays put', gas: 'Moves like gas from the Sun', hit: 'Looks like a camera hit', disc: 'On the Sun disc', none: 'Nothing found'};
+// The outline as he drew it. Ends far apart mean it was drawn as a line along something, not around it.
+function outline(a, S, s) {
+  const u = unit(S), p = [], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); let len = 0;
+  a = a.map(q => [Math.min(S.W - 1, Math.max(0, q[0])), Math.min(S.H - 1, Math.max(0, q[1]))]);
+  a.forEach((q, i) => { if (i) len += far(q, a[i - 1]); });
+  const step = Math.max(1, len / 90); for (const q of a) if (!p.length || far(q, p[p.length - 1]) >= step) p.push(q);
+  const xs = a.map(q => q[0]), ys = a.map(q => q[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2, r = Math.max(...a.map(q => far(q, [x, y])));
+  if (r < 8 * u || p.length < 3 && r < 12 * u) return {x, y, r: Math.max(8, r)};
+  return {x, y, r, p: p.map(q => q.map(v => +v.toFixed(1))), ...(far(a[0], a[a.length - 1]) > 0.6 * len ? {line: Math.min(20 * u, Math.max(10 * u, 12 / s))} : {})};
+}
+const edge = (c, x, y) => { let d = 1e9; for (let i = c.line ? 1 : 0; i < c.p.length; i++) { const [ax, ay] = c.p[i ? i - 1 : c.p.length - 1], [bx, by] = c.p[i], ux = bx - ax, uy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy + 1e-9))); d = Math.min(d, Math.hypot(ax + t * ux - x, ay + t * uy - y)); } return d; };
+function within(c, x, y, pad) {
+  if (!c.p) return Math.hypot(x - c.x, y - c.y) <= c.r + pad;
+  if (edge(c, x, y) <= pad + (c.line || 0)) return true; if (c.line) return false;
+  let o = false; for (let i = 0, j = c.p.length - 1; i < c.p.length; j = i++) { const a = c.p[i], b = c.p[j]; if (a[1] > y !== b[1] > y && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) o = !o; }
+  return o;
+}
+const evenR = c => !c.p ? c.r : c.line ? Math.sqrt(c.p.reduce((a, q, i) => i ? a + Math.hypot(q[0] - c.p[i - 1][0], q[1] - c.p[i - 1][1]) : 0, 0) * 2 * c.line / Math.PI + c.line ** 2) : Math.sqrt(Math.abs(c.p.reduce((a, q, i) => { const u = c.p[(i + 1) % c.p.length]; return a + q[0] * u[1] - u[0] * q[1]; }, 0)) / 2 / Math.PI);
+function submit() {
+  const v = pickedView(), S = v && sets.get(v.set), d = v?.draft; if (!d || testing) return;
+  if (S.n < 5) { findMsg = `This set has ${S.n} frames. The test needs at least 5.`; showFind(); return; }
+  if ([...Array(S.n).keys()].some(f => !S.have[f])) return;
+  const {x, y, r, p, line} = d, c = {x, y, r, ...(p ? {p} : {}), ...(line ? {line} : {})}, f = d.trail ? null : d.frame;
+  if (evenR(c) > Math.min(230 * unit(S), 0.225 * Math.max(S.W, S.H))) { findMsg = 'That shape covers a big part of the picture, so the test would pick up everything in it. Draw closer around what you mean.'; showFind(); return; }
+  testing = {tag: nextId++, view: v.id, d: {...d}, c, done: 0, total: 0}; findMsg = '';
+  S.worker.postMessage({type: 'judge', id: v.set, tag: testing.tag, c, f, at: d.frame, times: S.times, mid: S.mid, disc: S.disc, unit: S.cam ? cam(S).unit : undefined, star: cam(S).star}); showFind();
+}
+function judged(m) {
+  const q = testing; if (q?.tag !== m.tag) return;
+  testing = null; const v = views.find(u => u.id === q.view), S = sets.get(m.id); if (!v) return;
+  const {kind, hits, need} = m.v, p = ['comet', 'maybe', 'both'].includes(kind) ? m.r.fast : kind === 'gas' ? m.r.gas : ['star', 'slow', 'still'].includes(kind) ? m.r.slow : null, d = q.d;
+  const o = {id: m.tag, c: {...q.c, x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r), wide: evenR(q.c) > 50 * unit(S)}, frame: d.frame, trail: d.trail, streak: m.r.streak && {a: m.r.streak.a, b: m.r.streak.b, L: Math.round(m.r.streak.L), f: m.r.streak.f}, kind, need, hits, from: m.from, count: m.count};
+  if (p) Object.assign(o, {path: p.path.map(a => a.map(x => +x.toFixed(1))), own: p.own.map(x => x === null ? null : +x.toFixed(2)), high: +p.high.toFixed(2), speed: p.speed, vx: p.vx, vy: p.vy, sum: p.sum, score: p.score, seen: p.own.flatMap((x, i) => x !== null && x > p.high ? [i + m.from] : [])});
+  // is it the recorded comet?
+  const rec = S.truth.flatMap((t, f) => t && f >= m.from && f < m.from + m.count ? [[t, f]] : []), near = p ? rec.filter(([t, f]) => Math.hypot(t[0] - o.path[f - m.from][0], t[1] - o.path[f - m.from][1]) < 12).length : 0;
+  const inside = rec.filter(([t, f]) => (d.trail || f === d.frame) && within(q.c, t[0], t[1], 4)).length;
+  o.known = (kind === 'comet' || kind === 'both') && rec.length && near >= rec.length / 2 ? 'hit' : rec.length && inside ? 'inside' : kind === 'comet' && rec.length ? 'other' : '';
+  change(); v.finds.push(o); v.sel = o.id; v.draft = null; v.dirty = true; keep();
+  if (tab === 'Circle' && v === pickedView()) panel();
+}
+function words(o, S) { // the headline, then what was seen
+  const n = o.count, some = o.seen && `${o.seen.length} of ${n} frames`, big = o.c.wide ?? o.c.r > 50 * unit(S), tight = big ? ' Your shape is wide, so I may have picked something else in it. Draw tighter around the one you mean.' : '';
+  const moves = o.path && `${o.speed.toFixed(0)} pixels an hour, ${way(o.vx, o.vy)}`;
+  const say = {
+    comet: `This moves like a comet. It shows in ${some}, going ${moves}.`,
+    maybe: `I can't tell. Something faint may be going ${moves}, in ${some}, but noise can look like this too.`,
+    both: `Two things cross your shape. The stronger one drifts slowly, like a star. The other may be going ${moves}, in ${some}. I drew that one, so step along it and draw tighter around it.`,
+    star: `This looks like a star. It drifts ${moves}. ${cam(S).starAt ? `Background stars drift about ${cam(S).starAt} here.` : ''}${tight}`,
+    slow: `This moves slowly, ${moves}. ${cam(S).comets ? `Comets here usually do ${cam(S).comets}. ` : ''}It may be a star, a planet or a slow part of the Sun's glow.${tight}`,
+    still: `This stays put. It is part of the camera or the Sun's glow, not a comet.${tight}`,
+    gas: `This moves straight out from the Sun, ${moves}. Gas leaving the Sun does that, so I don't count it as a comet.`,
+    hit: o.hits && `This looks like a camera hit. It is bright in frame ${o.hits.map(f => f + 1).join(' and ')} only, and nothing carries on from it.`,
+    streak: o.streak && `This is a streak, a thin line of light ${o.streak.L} pixels long, and it is in frame ${o.streak.f + 1} only. A comet would show again in the next frames, a little further along. A streak like this is most likely a particle hitting the camera, or a bit of dust or a satellite passing while the picture was taken.`,
+    disc: 'This sits on the disc that blocks the Sun. Nothing in the sky shows there, so a dot here is a hit on the camera.',
+    none: "Nothing here beats the noise. No dot in your shape carries on from frame to frame. Things that never move are taken out before the test, so they count as nothing too.",
+  }[o.kind];
+  const extra = [];
+  if (o.known === 'hit') extra.push(S.finder ? 'It matches the marked track.' : 'You found it! It matches the comet on record for this set.');
+  if (o.known === 'inside') extra.push((S.finder ? 'The marked track does pass' : 'The comet on record does pass') + ' through your shape, but the test ' + (o.kind === 'streak' ? 'picked the streak instead. Draw tighter around the dot to test it.' : 'could not confirm it. Good eye.'));
+  if (o.known === 'other') extra.push((S.finder ? 'It is not the marked track.' : 'It is not the comet on record for this set.') + ' The test is sometimes fooled, so step through the frames and check by eye.');
+  if (o.kind === 'comet' && !o.known) extra.push('That does not prove it is one. Step through the frames and check by eye.');
+  if (['none', 'hit', 'maybe', 'star', 'slow'].includes(o.kind) && o.known !== 'inside') extra.push(cam(S).miss + ' If you see it move along with your own eyes, keep it on your list.');
+  if (o.streak && o.kind !== 'streak') extra.push(`There is also a streak in your shape, in frame ${o.streak.f + 1} only. That is most likely a particle hitting the camera, or dust or a satellite passing.`);
+  if (o.cut) extra.push('Your circle was very wide, so I tested what passes near its middle.');
+  if (n < S.n) extra.push(`I tested frames ${o.from + 1} to ${o.from + n}, the ones around where you were.`);
+  if (S.timed === false) extra.push('These files carry no times, so I assumed 12 minutes between frames. Speeds are a guess.');
+  if (['ccor2', 'cor2', 'cor2b'].includes(S.cam)) extra.push('The limits were set on other cameras. On this camera, trust them less.');
+  if (S.own || S.cam === 'other') extra.push('The limits were set on SOHO C2 pictures. On other cameras, trust them less.');
+  return {say, extra};
+}
+function listText() {
+  const out = ['My shapes, from Comet tool'];
+  for (const v of views) for (const o of v.finds) { const S = sets.get(v.set);
+    out.push(`${S.name}, frame ${o.frame + 1} of ${S.n}, ${stamp(S, o.frame)}${S.timed === false ? '' : ' UTC'}, ${o.c.p ? `${o.c.line ? 'line' : 'shape'} through ${o.c.p.filter((_, i) => i % Math.ceil(o.c.p.length / 14) === 0).map(q => q.map(Math.round).join(' ')).join(', ')}` : `circle x ${o.c.x} y ${o.c.y} radius ${o.c.r}`}, ${o.trail ? 'trail' : 'one frame'}. ${LABEL[o.known === 'hit' ? (S.finder ? 'track' : 'known') : o.kind]}` + (o.streak ? `, streak in frame ${o.streak.f + 1} from x ${o.streak.a.join(' y ')} to x ${o.streak.b.join(' y ')}` : '') + (o.path ? `, ${o.speed.toFixed(0)} px an hour ${way(o.vx, o.vy)}${LIT(o) ? `, seen in frames ${names(o.seen) || 'none'}, time match ${o.score.toFixed(1)}, strength ${o.sum.toFixed(1)}` : ''}, path x ${o.path[0].join(' y ')} to x ${o.path[o.path.length - 1].join(' y ')}` : '') + '.'); }
+  return out.join('\n');
+}
+function readNotes() { try { return JSON.parse(localStorage.getItem(NOTES)) || {}; } catch { return notes; } }
+function saveNotes() { try { localStorage.setItem(NOTES, JSON.stringify(notes)); return true; } catch { return false; } }
+function verdictText() {
+  return ['My verdicts, from Comet tool', ...[...sets.values()].filter(S => S.finder && notes[S.finder]).map(S => { const N = notes[S.finder]; return `${S.finder} (${S.camera}, ${low(kindOf(S))}): ${VERDICT[N.v] || 'no verdict'}${N.note ? '. ' + N.note.trim() : ''}`; })].join('\n');
+}
+function showFind() {
+  const v = pickedView(), box = $('find'); if (!v || !box) return;
+  const S = sets.get(v.set), p = (t, c = '') => el('p', {textContent: t, className: c}), row = (...k) => el('div', {className: 'chips'}, ...k), act = (t, fn, o = {}) => el('button', {textContent: t, onclick: fn, ...o}), out = [];
+  const have = [...Array(S.n).keys()].filter(f => S.have[f]).length, d = v.draft, o = v.finds.find(u => u.id === v.sel);
+  if (findMsg) out.push(p(findMsg, 'say'));
+  if (testing) out.push(p(testing.view === v.id ? testing.total && testing.done < testing.total ? `Cleaning frame ${testing.done} of ${testing.total}.` : testing.total ? cam(S).star ? 'Taking the stars out, then following every path through your shape.' : 'Following every path through your shape.' : 'Starting the test.' : 'Testing a shape in another set.', 'say'));
+  else if (d) {
+    const a = act(`Something in frame ${d.frame + 1}`, () => { d.trail = false; showFind(); }), b = act('A trail over many frames', () => { d.trail = true; showFind(); }); a.setAttribute('aria-pressed', !d.trail); b.setAttribute('aria-pressed', !!d.trail);
+    out.push(p('What is in your shape?', 'say'), row(a, b), row(act(have < S.n ? `Loading, ${have} of ${S.n} frames` : 'Test my shape', submit, {className: 'main', disabled: have < S.n, id: 'submit'}), act('Clear', () => { v.draft = null; v.dirty = true; showFind(); })));
+  } else if (o) {
+    const {say, extra} = words(o, S); if (o.known === 'hit') out.push(p(extra.shift(), 'say won')); out.push(p(say, 'say'), ...extra.map(t => p(t)));
+    if (LIT(o)) out.push(chart(o.own.map(x => x === null ? null : Math.max(0, x)), v, {limit: o.high}, o.from), p(`Light along its path in each frame. Above the dashed line counts as seen: frames ${names(o.seen) || 'none'}. Time match ${o.score.toFixed(1)}, needs ${o.need}. Strength ${o.sum.toFixed(1)}, needs 10.`), row(act('Back', () => stepOne(-1)), act('Next', () => stepOne(1))));
+  }
+  box.replaceChildren(...out);
+}
+
+/* ---- playing ---- */
+const scope = () => scopeAll ? views : views[picked] ? [views[picked]] : [];
+const gap = (S, f) => { const d = f < S.n - 1 ? (S.times[f + 1] - S.times[f]) / 3600 : 900; return Math.min(1400, Math.max(80, d)); }; // 1x is one hour of sky a second
+function setFrame(v, f) {
+  const S = sets.get(v.set); if (!S?.n) return;
+  v.frame = (f + S.n) % S.n; v.dirty = true; caption(v);
+  if (tab === 'Test' && v === pickedView()) testSoon();
+  if (tab === 'Circle' && v === pickedView() && !v.playing) showFind();
+}
+function step(d) { for (const v of scope()) { v.playing = false; setFrame(v, v.frame + d); } pump(); playIcon(); keep(); }
+function playIcon() { const on = scope().some(v => v.playing); $('playicon').setAttribute('d', on ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z'); $('play').setAttribute('aria-label', on ? 'Pause' : 'Play'); const p = !!pickedView()?.playing; $('pplayicon').setAttribute('d', p ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z'); $('pplay').setAttribute('aria-label', p ? 'Pause this set' : 'Play this set'); }
+function toggle() { const s = scope(), on = !s.some(v => v.playing), t = performance.now(); for (const v of s) { v.playing = on; v.due = t + 150; } playIcon(); }
+function stepOne(d) { const v = pickedView(); if (!v) return; v.playing = false; setFrame(v, v.frame + d); pump(); playIcon(); keep(); const b = $('markit'); if (b && !marking) b.textContent = `Mark a spot on frame ${v.frame + 1}`; }
+function speedBox() { const s = pickedView()?.speed ?? 1, b = $('speed'); if (![...b.options].some(o => +o.value === s)) b.append(el('option', {value: s, textContent: s + 'x'})); b.value = s; }
+let moved = 0;
+function tick(t) {
+  if (asleep) { requestAnimationFrame(tick); return; }
+  let any = false;
+  for (const v of views) if (v.playing) {
+    const S = sets.get(v.set); if (!S.ready || t < v.due) continue;
+    // wait for the next picture rather than skip it
+    const nx = (v.frame + 1) % S.n, ready = shown(v).every(({look: L}) => L.trail || layers.has(`${v.set}|${filterKey(L)}|${nx}`));
+    if (!ready) { if (!v.stuck) { v.stuck = t; } if (t - v.stuck < 4000) continue; }
+    v.stuck = 0; setFrame(v, nx); any = true;
+    v.due = Math.max(v.due + gap(S, nx) / v.speed, t - 50);
+  }
+  if (any && t - moved > 250) { moved = t; pump(); }
+  for (const v of views) if (v.dirty) draw(v);
+  requestAnimationFrame(tick);
+}
+
+/* ---- tiles ---- */
+const ICON = {
+  adjust: 'M4 6h8.2a3 3 0 0 1 5.6 0H20v2h-2.2a3 3 0 0 1-5.6 0H4zM4 16h2.2a3 3 0 0 1 5.6 0H20v2h-8.2a3 3 0 0 1-5.6 0H4z',
+  up: 'M12 5l8 8-2 2-6-6-6 6-2-2z', down: 'M12 19l-8-8 2-2 6 6 6-6 2 2z',
+  copy: 'M8 3h13v13H8zM10 5v9h9V5zM3 8h3v10h10v3H3z', big: 'M4 4h7v2H7.5l4 4-1.5 1.5-4-4V11H4zM20 20h-7v-2h3.5l-4-4 1.5-1.5 4 4V13h2z', close: 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z'};
+const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', ICON[n]); s.append(p); return s; };
+const stamp = (S, f) => S.timed === false ? `frame ${f + 1}` : new Date(S.times[f]).toISOString().slice(0, 16).replace('T', ' ');
+function caption(v) { const S = sets.get(v.set); if (!v.ui || !S.n) return; v.ui.when.textContent = `${v.frame + 1}/${S.n}  ${stamp(S, v.frame)}`; v.ui.when.title = 'Frame, and date and time in UTC'; v.ui.scrub.value = v.frame; }
+function build(v) {
+  const S = sets.get(v.set), btn = (n, label, fn) => { const b = el('button', {title: label, ariaLabel: label, onclick: e => { e.stopPropagation(); fn(); }}, icon(n)); return b; };
+  const ui = v.ui = {cv: el('canvas', {width: 512, height: 512}), ov: el('canvas', {className: 'ov'}), load: el('div', {className: 'load'}), keys: el('div', {className: 'keys'}), when: el('span'), scrub: el('input', {type: 'range', min: 0, max: S.n - 1, value: v.frame, ariaLabel: 'Frame'})};
+  ui.g = ui.cv.getContext('2d');
+  ui.pic = el('div', {className: 'pic'}, ui.cv, ui.ov, ui.load);
+  ui.scrub.oninput = () => { choose(v); v.playing = false; playIcon(); const f = +ui.scrub.value; for (const o of scopeAll ? views.filter(o => o.set === v.set) : [v]) { o.playing = false; setFrame(o, f); } pump(); keep(); };
+  ui.box = el('article', {className: 'tile', onclick: () => choose(v)}, ui.pic,
+    el('div', {className: 'cap'}, el('b', {textContent: S.name}), ui.when), ui.keys, ui.scrub,
+    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
+  touch(v); caption(v); paintMsg(v); return ui.box;
+}
+const clock = t => new Date(t).toISOString().slice(11, 16);
+function flip(v, L) { change(); L.map = L.map === 'time' ? 'rainbow' : 'time'; arrange(); }
+function drawKeys(v) { // what the rainbow colours mean in this picture; a tap swaps time and strength
+  const S = sets.get(v.set), all = shown(v), many = pile(v).length > 1;
+  v.ui.keys.replaceChildren(...all.filter(a => a.look.map === 'time' || a.look.map === 'rainbow').map(({look: L}) => {
+    const time = L.map === 'time', n = pile(v).findIndex(a => a.look === L) + 1, bar = el('i'), x = [...Array(13).keys()], from = L.src === 'plain' ? 0 : Math.max(L.low, L.cut), st = time || strength(L, S.range ? S : {range: [0, 1]});
+    const at = i => time ? colourOf({...L, fade: 0}, 0.95, L.hue + L.span * i / 12) : colourOf(L, st[L.src === 'plain' ? Math.round(BINS * 0.9 * i / 12) : Math.min(BINS - 1, Math.max(0, Math.round((from + (Math.max(L.low + 0.5, L.top) - from) * i / 12 + OFF) * UNIT / 8)))], 0);
+    bar.style.background = `linear-gradient(90deg,${x.map(i => `rgb(${at(i).map(u => Math.min(255, u * 255) | 0)})`)})`;
+    const ends = !S.n ? ['', ''] : time ? (S.timed === false ? ['first frame', 'last frame'] : [clock(S.times[0]), clock(S.times[S.n - 1]) + ' UTC']) : L.src === 'plain' ? ['dim', 'bright'] : [`${+from.toFixed(1)}x noise`, `${+L.top.toFixed(1)}x noise`];
+    return el('button', {title: time ? 'Swap to rainbow by strength' : 'Swap to rainbow by time', onclick: e => { e.stopPropagation(); choose(v); flip(v, L); }},
+      el('b', {textContent: (many ? `Layer ${n}: ` : '') + (time ? 'Rainbow by time' : 'Rainbow by strength')}), bar, el('span', {}, el('small', {textContent: ends[0]}), el('small', {textContent: ends[1]})));
+  }));
+}
+function tools() { document.body.classList.add('adj'); arrange(); }
+function reopen() { change(); const d = last; views = d.views.filter(v => sets.has(v.set)).map(({look, ...v}) => newView(v.set, look, {...v, base: {amt: 1, on: true, ...v.base}, over: (v.over || []).map(o => ({...o, look: {...BASE, ...o.look}})), lay: v.lay | 0, test: {...fresh(sets.get(v.set)), ...v.test}, finds: v.finds || [], stars: {on: false, amt: 0.6, ...v.stars}, frame: Math.min(v.frame | 0, sets.get(v.set).n - 1)})); picked = Math.min(Math.max(0, d.picked | 0), Math.max(0, views.length - 1)); scopeAll = d.scopeAll !== false; cols = d.cols | 0; views.forEach(v => load(v.set)); arrange(); }
+function blank() {
+  const n = last?.views.filter(v => sets.has(v.set)).length;
+  return el('div', {className: 'empty'}, el('h2', {textContent: 'Nothing open'}), el('p', {textContent: 'Add a set, as many as you want. Each one gets its own tools.'}),
+    el('div', {className: 'chips'}, el('button', {className: 'main', textContent: 'Add a set', onclick: () => openLib()}), el('button', {textContent: 'Finder results', onclick: () => openLib('finder')}), ...(n ? [el('button', {textContent: `Reopen my last ${n}`, onclick: reopen})] : [])));
+}
+function arrange(typing) {
+  if (!views.length) { document.body.classList.remove('adj'); solo = false; }
+  document.body.classList.toggle('none', !views.length); document.body.classList.toggle('one', views.length < 2); tell({type: 'own', own: views.some(v => sets.get(v.set)?.own)}); guide();
+  const st = $('stage'), phone = innerWidth <= 760, one = solo || phone && document.body.classList.contains('adj');
+  st.replaceChildren(...views.map(v => v.ui?.box || build(v)));
+  if (!views.length) st.append(blank());
+  const auto = phone ? (views.length > 1 ? 2 : 1) : views.length > 3 || innerWidth > 1300 && views.length > 2 ? 3 : Math.max(1, Math.min(2, views.length));
+  st.style.setProperty('--n', cols || auto); st.classList.toggle('solo', one);
+  st.style.setProperty('--fit', Math.max(200, st.clientHeight - (phone && document.body.classList.contains('adj') ? 44 : 130) - 52 * (pickedView() ? shown(pickedView()).filter(a => a.look.map === 'time' || a.look.map === 'rainbow').length : 0)) + 'px');
+  views.forEach(drawKeys);
+  views.forEach((v, i) => { v.ui.box.classList.toggle('on', i === picked); v.ui.pic.classList.toggle('grab', v.zoom > 1 || (marking || asking || circling) && i === picked); v.dirty = true; });
+  $('s-all').setAttribute('aria-pressed', scopeAll); $('s-one').setAttribute('aria-pressed', !scopeAll);
+  $('undo').disabled = !past.length; speedBox(); $('tool').disabled = !views.length;
+  playIcon(); if (!typing) panel(); pump(); keep();
+}
+function choose(v) { const i = views.indexOf(v); if (i < 0 || i === picked) return; picked = i; marking = asking = circling = false; findMsg = ''; arrange(); }
+/* undo keeps what was open and every look */
+const snap = () => views.map(({ui, zoomAt, dirty, playing, due, stuck, msg, stroke, ...v}) => structuredClone(v));
+function change() { past.push({v: snap(), picked}); if (past.length > 40) past.shift(); $('undo').disabled = false; }
+function undo() {
+  const p = past.pop(); if (!p) return;
+  const old = new Map(views.map(v => [v.id, v]));
+  views = p.v.map(s => { const o = old.get(s.id); return o ? Object.assign(o, s, {frame: o.frame}) : {...s}; });
+  picked = Math.min(p.picked, views.length - 1); views.forEach(v => load(v.set)); arrange();
+}
+function newView(set, L, more = {}) { return {id: nextId++, set, look: {...BASE, ...L}, base: {amt: 1, on: true}, over: [], lay: 0, frame: 0, speed: 1, zoom: 1, cx: 0.5, cy: 0.5, marks: {}, truth: !!sets.get(set).finder, test: fresh(sets.get(set)), finds: [], sel: 0, stars: {on: false, amt: 0.6}, dirty: true, ...more}; }
+function openView(set, name) { const S = sets.get(set), on = S.truth.flatMap((p, f) => p ? [f] : []); views.push(newView(set, PRESETS[name], {frame: S.finder && on.length ? on[on.length >> 1] : S.n >> 1})); if (S.finder) tab = 'Track'; else if (tab === 'Track') tab = 'Look'; picked = views.length - 1; load(set); arrange(); views[picked].ui.box.scrollIntoView({block: 'nearest'}); }
+function copyView(v) { change(); const {id, ui, zoomAt, msg, stroke, ...r} = v, n = {...structuredClone(r), id: nextId++}; views.splice(views.indexOf(v) + 1, 0, n); picked = views.indexOf(n); arrange(); }
+function closeView(v) { change(); const i = views.indexOf(v); views.splice(i, 1); if (picked >= i && picked) picked--; if (!views.length) solo = false; arrange(); }
+
+/* ---- fingers and mouse ---- */
+function touch(v) {
+  const p = v.ui.pic, S = sets.get(v.set), pts = new Map(); let start, tap = 0, tapAt = 0;
+  const where = e => { const b = p.getBoundingClientRect(), {s, x0, y0} = geo(v, S, b.width); return [x0 + (e.clientX - b.left) / s, y0 + (e.clientY - b.top) / s]; };
+  const settle = () => { const m = 0.5 / v.zoom, c = x => v.zoom <= 1 ? 0.5 : Math.min(1 - m, Math.max(m, x)); v.cx = c(v.cx); v.cy = c(v.cy); };
+  const spread = () => { const [a, b] = [...pts.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+  v.zoomAt = (z, e) => {
+    const [x, y] = e ? where(e) : [v.cx * S.W, v.cy * S.H], k = Math.min(16, Math.max(1, z)), old = v.zoom;
+    v.cx = (x + (v.cx * S.W - x) * old / k) / S.W; v.cy = (y + (v.cy * S.H - y) * old / k) / S.H; v.zoom = k; settle(); follow();
+  };
+  const follow = () => { for (const o of views) if (o === v || o.set === v.set) { Object.assign(o, {zoom: v.zoom, cx: v.cx, cy: v.cy, dirty: true}); o.ui?.pic.classList.toggle('grab', v.zoom > 1 || (marking || circling) && o === pickedView()); } const z = $('r-zoom'); if (z && v === pickedView()) z.show(v.zoom); keep(); };
+  const two = e => { if (e.touches.length > 1) e.preventDefault(); };
+  p.addEventListener('touchstart', two, {passive: false}); p.addEventListener('touchmove', two, {passive: false});
+  const drawing = () => circling && v === pickedView();
+  p.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); if (drawing()) { v.stroke = pts.size === 1 ? [where(e)] : null; if (v.stroke) { v.playing = false; playIcon(); p.setPointerCapture(e.pointerId); } v.dirty = true; } if (e.pointerType === 'mouse' && v.zoom > 1) p.setPointerCapture(e.pointerId); if (pts.size === 1) { tap = 1; start = {x: e.clientX, y: e.clientY}; } else { tap = 0; start = {gap: spread(), zoom: v.zoom}; } });
+  p.addEventListener('pointermove', e => {
+    const o = pts.get(e.pointerId); if (!o) return;
+    const dx = e.clientX - o.x, dy = e.clientY - o.y; o.x = e.clientX; o.y = e.clientY;
+    if (tap && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 7) return;
+    tap = 0;
+    if (pts.size > 1 && start.gap) { const [a, b] = [...pts.values()]; v.zoomAt(start.zoom * spread() / start.gap, {clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2}); }
+    if (v.stroke && pts.size === 1) { v.stroke.push(where(e)); v.dirty = true; return; }
+    if (v.zoom > 1 && !(drawing() && pts.size === 1)) { const {s} = geo(v, S, p.clientWidth); v.cx -= dx / pts.size / s / S.W; v.cy -= dy / pts.size / s / S.H; settle(); follow(); }
+  });
+  const up = e => {
+    if (v.stroke && pts.has(e.pointerId)) {
+      const a = v.stroke, {s} = geo(v, S, p.clientWidth);
+      v.stroke = null; v.dirty = true; pts.clear();
+      if (e.type === 'pointercancel') return;
+      circling = false; v.draft = {...(tap ? {x: Math.min(S.W - 1, Math.max(0, a[0][0])), y: Math.min(S.H - 1, Math.max(0, a[0][1])), r: Math.min(25 * unit(S), Math.max(8, 12 / s))} : outline(a, S, s)), frame: v.frame, trail: trails(v)};
+      findMsg = ''; arrange(); return;
+    }
+    if (e.type === 'pointerup' && tap && pts.size === 1) {
+      if (asking && v === pickedView()) { asking = false; v.ask = bright(v, S, where(e)); v.dirty = true; panel(); pump(); }
+      else if (marking && v === pickedView()) { change(); v.marks[v.frame] = snapTo(v, S, where(e)); v.dirty = true; showTest(); panel(); pump(); keep(); }
+      else if (e.timeStamp - tapAt < 320) { v.zoomAt(v.zoom > 1 ? 1 : 3, e); tapAt = 0; }
+      else tapAt = e.timeStamp;
+    }
+    pts.delete(e.pointerId); if (pts.size === 1) { const [a] = pts.values(); start = {x: a.x, y: a.y}; }
+  };
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) p.addEventListener(t, up);
+  p.addEventListener('wheel', e => { if (!(e.ctrlKey || solo || v.zoom > 1)) return; e.preventDefault(); v.zoomAt(v.zoom * Math.exp(-e.deltaY * 0.0015), e); }, {passive: false});
+}
+function bright(v, S, [x, y]) { // strongest dot close to a tap in any frame shown
+  const r = Math.min(14, Math.max(3, 14 / geo(v, S, v.ui.pic.clientWidth).s)); let m = 0, at = [Math.round(x), Math.round(y)];
+  const L = eye(v);
+  for (const f of window_(v, L)) { const l = layers.get(`${v.set}|${filterKey(L)}|${f}`); if (!l || L.src === 'plain') continue;
+    for (let j = Math.ceil(y - r); j <= y + r; j++) for (let i = Math.ceil(x - r); i <= x + r; i++) if (i >= 0 && j >= 0 && i < S.W && j < S.H) { const q = (l.full[j * S.W + i] / UNIT - OFF) * (1 - 0.85 * Math.min(1, Math.hypot(i - x, j - y) / r)); if (q > m) { m = q; at = [i, j]; } } }
+  return at;
+}
+function snapTo(v, S, [x, y]) { // move a mark onto the brightest dot close by
+  const l = layers.get(`${v.set}|${filterKey(DOTS)}|${v.frame}`) || (eye(v).src === 'sub' && layers.get(`${v.set}|${filterKey(eye(v))}|${v.frame}`));
+  x = Math.min(S.W - 1, Math.max(0, x)); y = Math.min(S.H - 1, Math.max(0, y));
+  const r = Math.min(10, Math.max(3, 12 / geo(v, S, v.ui.pic.clientWidth).s)); let m = (4 + OFF) * UNIT, at = [x, y];
+  if (l) for (let j = Math.ceil(y - r); j <= y + r; j++) for (let i = Math.ceil(x - r); i <= x + r; i++) if (i >= 0 && j >= 0 && i < S.W && j < S.H) { const q = l.full[j * S.W + i]; if (q > m) { m = q; at = [i, j]; } }
+  return at;
+}
+
+/* ---- the settings panel: every value is always here, and says so when it can't change the picture ---- */
+function panel() {
+  const v = pickedView(), body = $('pbody'), tabs = [...(v && sets.get(v.set).finder ? ['Track'] : []), 'Look', 'Circle', 'Test', 'Colour', 'Filter'];
+  if (!tabs.includes(tab)) tab = 'Look';
+  $('tabs').style.setProperty('--t', tabs.length);
+  $('tabs').replaceChildren(...tabs.map(t => { const b = el('button', {textContent: t, onclick: () => { tab = t; marking = asking = circling = false; findMsg = ''; arrange(); body.scrollTop = 0; }}); b.setAttribute('aria-pressed', t === tab); return b; }));
+  $('pname').replaceChildren(...views.map((o, i) => el('option', {value: i, textContent: `${i + 1}. ${sets.get(o.set).name}`}))); $('pname').value = picked;
+  if (!v) { body.replaceChildren(); return; }
+  const E = edited(v), L = E.look, O = E.own, many = v.over.length > 0, S = sets.get(v.set), redo = () => { v.dirty = true; keep(); };
+  const set = o => { change(); Object.assign(L, o); arrange(); };
+  // one value: name, minus, a number to type, plus, and a slider. mul turns a stored 0.2 into a shown 20
+  const value = (id, name, min, max, stp, unit, get, put, {mul = 1, why} = {}) => {
+    const dp = Math.max(0, Math.ceil(-Math.log10(stp * mul) - 1e-9)), txt = x => String(+(x * mul).toFixed(dp + 1));
+    const n = el('input', {type: 'number', id: 'n-' + id, step: 'any', ariaLabel: name + ', type a number'}), r = el('input', {type: 'range', id: 'r-' + id, min, max, step: stp, ariaLabel: name});
+    let fresh = true;
+    const go = (x, typed) => { if (!Number.isFinite(x)) { r.show(get()); return; } if (fresh) { change(); fresh = false; } put(Math.min(max, Math.max(min, x))); if (typed) r.show(get()); else n.value = txt(get()); };
+    r.show = x => { r.value = x; n.value = txt(x); }; r.show(get());
+    r.oninput = () => go(+r.value); r.onchange = () => fresh = true;
+    n.onfocus = () => n.select(); n.onchange = () => { go(n.value === '' ? NaN : +n.value / mul, true); fresh = true; }; n.onkeydown = e => { if (e.key === 'Enter') n.blur(); };
+    const nudge = d => el('button', {textContent: d < 0 ? '\u2212' : '+', ariaLabel: `${name}, ${d < 0 ? 'down' : 'up'}`, onclick: () => { go(+(get() + d * stp).toFixed(4), true); fresh = true; }});
+    const row = el('div', {className: 'row'}, el('div', {}, el('label', {htmlFor: n.id}, name, el('small', {textContent: unit})), nudge(-1), n, nudge(1)), r);
+    if (why) { row.classList.add('idle'); row.append(el('button', {className: 'why', textContent: why[0], onclick: () => set(why[1])})); }
+    return row;
+  };
+  const slide = (k, name, min, max, stp, unit, o = {}) => value(k, name, min, max, stp, unit, () => L[k], x => { L[k] = x; redo(); wheel(); drawKeys(v); if (o.filter) pump(); }, o);
+  const trial = (k, name, min, max, stp, unit) => value('t-' + k, name, min, max, stp, unit, () => v.test[k], x => { v.test[k] = x; keep(); showTest(); showDot(); });
+  const chips = (list, now, fn) => el('div', {className: 'chips'}, ...Object.entries(list).map(([k, t]) => { const b = el('button', {textContent: t, onclick: () => fn(k)}); b.setAttribute('aria-pressed', k === now); return b; }));
+  const tick = (name, on, fn) => { const i = el('input', {type: 'checkbox', checked: on, onchange: () => fn(i.checked)}); return el('label', {className: 'tick'}, i, name); };
+  const h3 = t => el('h3', {textContent: t}), p = t => el('p', {textContent: t}), row = (...k) => el('div', {className: 'chips'}, ...k), act = (t, fn, o = {}) => el('button', {textContent: t, onclick: fn, ...o});
+  const band = el('div', {className: 'wheel'}), wheel = () => { const x = [...Array(13).keys()]; band.style.background = `linear-gradient(90deg,${x.map(i => { const c = L.map === 'time' ? colourOf(L, 0.95, L.hue + L.span * i / 12) : colourOf(L, i / 12, 0); return `rgb(${c.map(u => u * 255 | 0)})`; })})`; };
+  wheel();
+  const back = (...k) => () => set(Object.fromEntries(k.map(a => [a, BASE[a]])));
+  const noSky = L.src === 'plain' && ['No effect on Plain. Switch to Sky removed', {src: 'sub'}], noHue = L.map === 'grey' && ['No effect on Grey. Switch to Rainbow by strength', {map: 'rainbow'}];
+  const noSpan = !['time', 'rainbow'].includes(L.map) && ['Only for the rainbows. Switch to Rainbow by strength', {map: 'rainbow'}], noSharp = !L.sharp && ['No effect until Sharpen is above 0. Set it to 1', {sharp: 1}];
+  const now = nameOf(L), num = v.lay + 1;
+  const spots = Object.keys(SPOT).filter(k => !S.own && SPOT[k].on.includes(S.cam || 'soho')), same = k => { const q = {...BASE, ...SPOT[k].look}; return v.stars.on && !v.stars.amt && Object.keys(q).every(a => a === 'disc' || q[a] === L[a]); }, spot = spots.find(same);
+  const tap = k => { change(); Object.assign(L, SPOT[k] ? {...BASE, ...SPOT[k].look} : look(k), {disc: L.disc}); if (SPOT[k]) v.stars = {on: true, amt: 0}; else if (spot) v.stars.on = false; arrange(); };
+  const layer = (o, name) => { if (v.over.length >= MOST - 1) return; change(); v.over.push({look: look(name), amt: 1, on: true, mode: 'add', ...o}); v.lay = v.over.length; arrange(); };
+  const peel = i => { change(); if (i) v.over.splice(i - 1, 1); else stack(v.over); v.lay = Math.max(0, Math.min(v.over.length, v.lay > i ? v.lay - 1 : v.lay)); arrange(); };
+  const stack = a => { const disc = v.look.disc; v.look = {...a[0].look, disc}; v.base = {amt: a[0].amt, on: a[0].on}; v.over = a.slice(1); }; // bottom first
+  const shift = (i, d) => { const a = pile(v).map(({look, own}) => ({look, amt: own.amt, on: own.on, mode: own.mode || 'add'})), j = i + d; if (j < 0 || j >= a.length) return; change(); [a[i], a[j]] = [a[j], a[i]]; stack(a); if (v.lay === i) v.lay = j; else if (v.lay === j) v.lay = i; arrange(); };
+  const pickLayer = () => many ? [h3('These values change'), chips(Object.fromEntries(pile(v).map((a, i) => [i, `${i + 1}. ${nameOf(a.look)}`])), String(v.lay), k => { v.lay = +k; arrange(); })] : [];
+  const swap = () => ['time', 'rainbow'].includes(L.map) ? [h3('Rainbow shows'), chips({time: 'Time', rainbow: 'Strength'}, L.map, k => set({map: k})), p(L.map === 'time' ? 'Colour is when the light was there. A comet leaves a row of colours, and what stays put turns white.' : 'Colour is how strong the light is, red for the strongest. It says nothing about when. The bar under the picture shows the scale.')] : [];
+  const send = act('Copy setup to all sets', () => { change(); for (const o of views) if (o !== v) takeSetup(o, v); arrange(); }, {disabled: views.length < 2});
+  starNote = null;
+  if (tab === 'Track') {
+    const on = S.truth.flatMap((q, f) => q ? [f] : []), a = on[0], b = on[on.length - 1], hours = (S.times[b] - S.times[a]) / 36e5, vx = (S.truth[b][0] - S.truth[a][0]) / hours, vy = (S.truth[b][1] - S.truth[a][1]) / hours;
+    const N = notes[S.finder] || {}, msg = p(''), store = o => { notes = readNotes(); notes[S.finder] = {...notes[S.finder], ...o, at: Date.now()}; if (!notes[S.finder].v && !notes[S.finder].note) delete notes[S.finder]; msg.textContent = saveNotes() ? 'Kept on this device.' : 'This browser would not keep it. Copy it before you close the page.'; };
+    const box = el('textarea', {id: 'note', rows: 3, maxLength: 2000, value: N.note || '', placeholder: 'Your note', ariaLabel: 'Your note on this track'}); box.oninput = () => store({note: box.value});
+    const say = {known: S.who ? '' : 'A known comet.', star: 'My finder thinks this is a star.', unexplained: 'Unexplained. My finder saw it move, and I have not matched it to anything known.'}[S.label];
+    const zoomTo = act(v.zoom > 1 ? 'Whole picture' : 'Zoom to the track', () => { if (v.zoom > 1) v.zoomAt(1); else { const q = S.truth[v.frame] || S.guess?.[v.frame] || S.truth[on[on.length >> 1]]; v.zoomAt(4); v.cx = q[0] / S.W; v.cy = q[1] / S.H; v.zoomAt(4); } panel(); });
+    const list = el('textarea', {readOnly: true, rows: 4, value: verdictText(), ariaLabel: 'Your verdicts as text'}), copied = p('');
+    body.replaceChildren(h3(`${S.name}, ${low(kindOf(S))}`), p([say, S.note].filter(Boolean).join(' ')),
+      p(`${S.camera}, ${S.day}. ${scoreOf(S)}. It goes ${Math.hypot(vx, vy).toFixed(0)} pixels an hour, ${way(vx, vy)}, in frames ${a + 1} to ${b + 1}.`),
+      tick('Mark the track', v.truth, c => { change(); v.truth = c; v.dirty = true; keep(); }), ...(S.guess?.some(Boolean) ? [p('Solid ring: where the finder has it. Dashed ring: the same line carried on, a guess.')] : []), ...(S.rep?.some(Boolean) ? [p(`White ring: the path the finder measured. Blue square: where the person reported it, in frames ${S.rep.flatMap((q, f) => q ? [f + 1] : []).join(', ')}.`)] : []),
+      row(act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), zoomTo),
+      h3('Your verdict'), chips(VERDICT, N.v, k => { store({v: (notes[S.finder] || {}).v === k ? '' : k}); panel(); }), box, msg,
+      p('Verdicts and notes stay in this browser on this device. They do not reach your other devices, and clearing browser data erases them.'),
+      ...(Object.keys(notes).length ? [h3('Copy them'), p('Copy this list to keep it or share it.'), list, row(act('Copy verdicts', async () => { list.value = verdictText(); try { await navigator.clipboard.writeText(list.value); copied.textContent = 'Copied.'; } catch { list.focus(); list.select(); copied.textContent = 'Copy is blocked here. The list is selected, so copy it from there.'; } })), copied] : []));
+  } else if (tab === 'Look') {
+    const plus = act('Layer another look on top', () => layer({}, ['Rainbow trail', 'Heat', 'Frame change', 'Sky removed'].find(n => !pile(v).some(a => nameOf(a.look) === n)) || 'Heat'), {id: 'plus', disabled: v.over.length >= MOST - 1});
+    const say = p(starText(S)), others = views.length > 1 ? [h3('Copy a setup into this set'), row(...views.map((o, i) => o === v ? null : act(`From ${i + 1}. ${sets.get(o.set).name}`, () => { change(); takeSetup(v, o); arrange(); })).filter(Boolean)), p('Takes its layers, colours, filters, grey stars and test values. Shapes, marks, zoom and the Sun cover stay as they are.')] : [];
+    starNote = () => { say.textContent = starText(S); };
+    body.replaceChildren(tick('Suspected stars in grey', v.stars.on, c => { change(); v.stars.on = c; arrange(); }), ...(v.stars.on ? [say, value('stars', 'Grey stars, brightness', 0, 1, 0.05, '%', () => v.stars.amt, x => { v.stars.amt = x; redo(); }, {mul: 100})] : []), ...(many ? [h3('Layers, top one first'), el('div', {id: 'pile'}, ...pile(v).map((a, i) => {
+        const on = el('input', {type: 'checkbox', checked: a.own.on, ariaLabel: `Show layer ${i + 1}`, onchange: () => { change(); a.own.on = on.checked; arrange(); }}), b = act(`${i + 1}. ${nameOf(a.look)}`, () => { v.lay = i; arrange(); }, {className: 'name'}); b.setAttribute('aria-pressed', i === v.lay);
+        const mv = (d, t) => { const m = act('', () => shift(i, d), {className: 'mv', ariaLabel: `Move layer ${i + 1} ${t}`, title: `Move ${t}`, disabled: i + d < 0 || i + d >= pile(v).length}); m.append(icon(t)); return m; };
+        const x = act('', () => peel(i), {className: 'mv', ariaLabel: `Remove layer ${i + 1}`, title: 'Remove'}); x.append(icon('close'));
+        return el('div', {}, el('label', {className: 'tick'}, on), b, mv(1, 'up'), mv(-1, 'down'), x); }).reverse())] : []), row(plus),
+      ...(many ? [...pile(v).map((a, i) => value('amt' + (i + 1), `${i + 1}. ${nameOf(a.look)}, strength`, 0, 1, 0.05, '%', () => a.own.amt, x => { const was = a.own.amt; a.own.amt = x; redo(); if (!was !== !x) { drawKeys(v); pump(); } }, {mul: 100})).reverse(), ...(v.lay ? [h3(`How layer ${num} mixes in`), chips(MODES, O.mode, k => { change(); O.mode = k; arrange(); })] : [])] : []),
+      h3(many ? `Look of layer ${num}` : 'Ready-made looks'), chips(Object.fromEntries([...Object.keys(PRESETS), ...spots].map(k => [k, k])), spot || now, tap), ...(spot ? [p(SPOT[spot].say)] : []), ...swap(), h3('Picture'), chips(SRC, L.src, k => set({src: k})),
+      value('trail', 'Trail', 0, S.n, 1, 'frames', () => Math.min(L.trail, S.n), x => { L.trail = Math.round(x); redo(); pump(); }),
+      value('zoom', 'Zoom', 1, 16, 0.1, 'x', () => v.zoom, x => v.zoomAt(x)),
+      value('speed', 'Speed', 0.1, 20, 0.1, 'x, hours of sky a second', () => v.speed, x => { v.speed = x; speedBox(); keep(); }),
+      value('disc', 'Cover the middle', 0, 500, 5, 'px', () => v.look.disc, x => { v.look.disc = x; redo(); }), ...(S.mid && S.disc ? [row(act(v.look.disc ? 'Uncover the Sun disc' : 'Cover the Sun disc', () => { change(); v.look.disc = v.look.disc ? 0 : S.disc; arrange(); }))] : []), ...others, row(send));
+  } else if (tab === 'Colour') {
+    body.replaceChildren(...pickLayer(), h3('Colours'), chips(MAPS, L.map, k => set({map: k})), band,
+      slide('bright', 'Brightness', -0.6, 0.6, 0.01, '%', {mul: 100}), slide('contrast', 'Contrast', 0.3, 5, 0.05, 'x'), slide('gamma', 'Gamma', 0.3, 3, 0.05, ''),
+      slide('low', 'Black at', -10, 30, 0.5, 'x noise', {why: noSky}), slide('top', 'White at', 1, 100, 1, 'x noise', {why: noSky}),
+      slide('hue', 'Hue shift', -180, 180, 5, '\u00b0', {why: noHue}), slide('span', 'Hue range', 30, 360, 5, '\u00b0', {why: noSpan}), slide('sat', 'Saturation', 0, 1, 0.02, '%', {mul: 100, why: noHue}), slide('fade', 'Fade colour from faint parts', 0, 1, 0.02, '%', {mul: 100, why: noHue}),
+      tick('Invert, dark on light', L.invert, c => set({invert: c})), row(send, act('Reset colour', back('bright', 'contrast', 'gamma', 'low', 'top', 'hue', 'span', 'sat', 'fade', 'invert'))));
+  } else if (tab === 'Filter') {
+    body.replaceChildren(...pickLayer(), p('All of these work together. Set as many as you want.'), slide('blur', 'Smooth away grain', 0, 6, 0.1, 'px', {filter: true}), slide('wide', 'Remove glow wider than', 0, 40, 0.5, 'px, 0 is off', {filter: true, why: noSky}), slide('cut', 'Hide weaker than', 0, 30, 0.25, 'x noise, 0 is off', {why: noSky}),
+      slide('sharp', 'Sharpen', 0, 5, 0.1, '0 is off', {filter: true}), slide('edge', 'Sharpen width', 0.5, 6, 0.1, 'px', {filter: true, why: noSharp}), tick('Remove single bright specks', L.despeck, c => set({despeck: c})), p('Specks are mostly particles hitting the camera. This can dim a very small comet too.'), row(send, act('Reset filters', back('blur', 'wide', 'cut', 'sharp', 'edge', 'despeck'))));
+  } else if (tab === 'Circle') {
+    const go = act(circling ? 'Draw on the picture now' : v.draft || v.finds.length ? 'Draw another shape' : 'Draw a shape', () => { circling = !circling; findMsg = ''; v.playing = false; arrange(); }, {id: 'draw', className: v.draft || circling ? '' : 'main'}); go.setAttribute('aria-pressed', circling);
+    const all = views.reduce((a, o) => a + o.finds.length, 0), box = el('textarea', {readOnly: true, rows: 4, value: listText(), ariaLabel: 'Your shapes as text'}), note = p('');
+    body.replaceChildren(h3('Think you found something?'), ...(v.finds.length || v.draft ? [] : [p('Draw around it with a finger or the mouse, any shape. Only what is inside your shape gets tested. You can also draw a line along a trail.')]), row(go), ...(circling ? [p('Two fingers zoom while you draw.')] : []), el('div', {id: 'find'}),
+      ...(v.finds.length ? [h3('My shapes in this set'), el('div', {id: 'finds'}, ...v.finds.map(o => { const b = act('Show', () => { v.sel = o.id; v.draft = null; findMsg = ''; setFrame(v, o.frame); arrange(); body.scrollTop = 0; }); b.setAttribute('aria-pressed', o.id === v.sel && !v.draft);
+        return el('div', {}, el('span', {}, `Frame ${o.frame + 1}`, el('small', {textContent: LABEL[o.known === 'hit' ? (S.finder ? 'track' : 'known') : o.kind]})), b, act('Remove', () => { change(); v.finds = v.finds.filter(u => u !== o); arrange(); })); }))] : []),
+      h3('How far to trust it'), p(cam(S).trust),
+      ...(all ? [h3('Copy them'), p('Nothing leaves this page by itself. Copy this list to keep it or share it.'), box, row(act('Copy list', async () => { try { await navigator.clipboard.writeText(box.value); note.textContent = 'Copied.'; } catch { box.focus(); box.select(); note.textContent = 'Copy is blocked here. The list is selected, so copy it from there.'; } })), note] : []));
+    showFind();
+  } else {
+    const ask = act(asking ? 'Tap the dot in the picture' : 'Tap a dot to check it', () => { asking = !asking; marking = false; arrange(); }); ask.setAttribute('aria-pressed', asking);
+    const b = act(marking ? 'Tap the dot in the picture' : `Mark a spot on frame ${v.frame + 1}`, () => { marking = !marking; asking = false; v.playing = false; arrange(); }, {id: 'markit'}); b.setAttribute('aria-pressed', marking);
+    body.replaceChildren(h3('Which frames is this dot in?'), row(ask, ...(v.ask ? [act('Clear', () => { v.ask = null; arrange(); })] : [])), el('div', {id: 'dot'}),
+      h3('Is it moving in a straight line?'), row(b, act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), ...(Object.keys(v.marks).length ? [act('Clear marks', () => { change(); v.marks = {}; arrange(); })] : [])), el('div', {id: 'result'}),
+      h3('Test values'), trial('limit', 'Counts as seen above', 1, 30, 0.25, 'x noise'), trial('reach', 'Look this far around it', 0, 15, 0.5, 'px'), trial('need', 'Frames in a row needed', 2, 30, 1, ''), ...(!cam(S).starAt ? [] : [trial('star', 'Call it a star below', 0, 60, 1, 'px an hour')]),
+      row(act('Reset test values', () => { change(); v.test = fresh(S); arrange(); })),
+      ...(S.truth.length ? [h3(S.finder ? 'The track' : 'The answer'), tick(S.finder ? 'Mark the track' : 'Circle the recorded comet', v.truth, c => { change(); v.truth = c; v.dirty = true; keep(); })] : []));
+    showTest(); showDot();
+  }
+}
+
+/* ---- the list of sets ---- */
+function drawLib() {
+  const line = ([id, S]) => {
+    const n = views.filter(v => v.set === id).length, N = S.finder && notes[S.finder], open = n ? `. ${n} open` : '';
+    return el('div', {}, el('span', {}, el('b', {textContent: S.finder ? `${S.rank}. ${kindOf(S)}` : S.name}), ...(S.finder
+        ? [el('small', {textContent: `${S.camera}, ${S.day}`}), el('small', {textContent: `${scoreOf(S)}, ${(S.total / 1e6).toFixed(0) || 1} MB${open}`}), ...(N ? [el('small', {className: 'mine', textContent: [VERDICT[N.v], N.note && 'has your note'].filter(Boolean).join(', ')})] : [])]
+        : [el('small', {textContent: S.note}), el('small', {textContent: (S.own ? 'Yours' : `${S.n} frames, ${(S.total / 1e6).toFixed(0)} MB`) + open})])),
+      ...(n ? [el('button', {textContent: 'Remove', ariaLabel: `Remove one ${S.name}`, onclick: () => { closeView(views.findLast(v => v.set === id)); drawLib(); }})] : []),
+      el('button', {textContent: n ? 'Add again' : 'Open', ariaLabel: `${n ? 'Add again' : 'Open'} ${S.name}`, onclick: () => { change(); $('lib').close(); pickSet(id); }}));
+  };
+  const all = [...sets].filter(([, S]) => S.n && (S.own || !craft || S.craft === craft)), found = all.filter(([, S]) => S.finder), fresh_ = all.filter(([, S]) => S.fresh);
+  $('craft').value = craft; $('freshpart').hidden = !fresh_.length; $('finpart').hidden = !found.length && !finderGone; $('listpart').hidden = !all.some(([, S]) => !S.finder && !S.fresh);
+  $('freshlist').replaceChildren(...fresh_.map(line));
+  $('finlist').replaceChildren(...(found.length ? found.map(line) : [el('p', {textContent: finderGone ? 'The finder results did not load. Reload the page.' : 'Nothing yet. The finder has not written any tracks.'})]));
+  $('liblist').replaceChildren(...all.filter(([, S]) => !S.finder && !S.fresh).map(line));
+  $('wipe').disabled = !views.length;
+}
+function openLib(at) { $('libmsg').textContent = ''; if (at === 'finder') craft = ''; $('libt').textContent = looking ? 'Pick pictures to check' : 'Pick a set'; drawLib(); $('lib').showModal(); if (at === 'finder') $('fint').scrollIntoView(); }
+$('add').onclick = () => openLib(); $('libx').onclick = () => $('lib').close();
+$('wipe').onclick = () => { change(); views = []; picked = 0; arrange(); drawLib(); };
+$('files').onchange = e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  let i = 1; while (sets.has('own' + i)) i++;
+  const id = 'own' + i, w = pool.reduce((a, b) => b.load < a.load ? b : a); w.load++;
+  sets.set(id, {own: true, name: 'My set ' + i, worker: w, n: 0, have: [], truth: [], total: 0, got: 0});
+  $('libmsg').textContent = 'Reading the files'; w.postMessage({type: 'import', id, files}); e.target.value = '';
+};
+$('undo').onclick = undo;
+$('cols').onclick = () => { solo = false; cols = innerWidth <= 760 ? (cols === 1 ? 2 : cols === 2 ? 3 : 1) : (cols || 3) % 4 + 1; arrange(); };
+$('pdone').onclick = () => { document.body.classList.remove('adj'); marking = asking = circling = false; findMsg = ''; arrange(); };
+$('tool').onclick = tools; $('pname').onchange = e => choose(views[+e.target.value]);
+$('pprev').onclick = () => stepOne(-1); $('pnext').onclick = () => stepOne(1); $('pplay').onclick = () => { const v = pickedView(); if (!v) return; v.playing = !v.playing; v.due = performance.now() + 150; playIcon(); };
+$('s-all').onclick = () => { scopeAll = true; arrange(); }; $('s-one').onclick = () => { scopeAll = false; arrange(); };
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1); $('play').onclick = toggle;
+$('speed').append(...SPEEDS.map(s => el('option', {value: s, textContent: s + 'x'})));
+$('speed').title = '1x plays one hour of sky each second';
+$('speed').onchange = e => { for (const v of scope()) v.speed = +e.target.value; $('r-speed')?.show(+e.target.value); keep(); };
+addEventListener('keydown', e => {
+  if ($('lib').open || /INPUT|SELECT|BUTTON/.test(e.target.tagName) && e.key === ' ' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undo();
+});
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => arrange($('pbody').contains(document.activeElement)), 120); }); // the phone keyboard also resizes the page
+
+/* ---- one tab of the combined tool: which spacecraft, playing or looking, and talking to the page around it ---- */
+const D3 = {cmt0082: 'c2000u2soho', cmt1256: 'c2003k7soho', 'cor2a-20111215-lovejoy': 'c2011w3lovejoy', 'cor2b-20111215-lovejoy': 'c2011w3lovejoy', 'cor2a-20131128-ison': 'c2012s1ison', 'cor2b-20131128-ison': 'c2012s1ison'};
+const EYE = {soho: 'c3', ccor1: 'c1', ccor2: 'c2', cor2: 'cor2', cor2b: 'cor2b'}, FROM = {soho: 'SOHO', goes19: 'GOES-19', solar1: 'SOLAR-1', stereoa: 'STEREO-A', stereob: 'STEREO-B'};
+const looking = ASK.get('do') === 'look';
+let craft = FROM[ASK.get('craft')] ? ASK.get('craft') : '', asleep = false, hint = 0;
+const tell = o => { if (parent !== window) parent.postMessage({tool: 'comet', ...o}, '*'); };
+function pickSet(id) { // looking starts on the rainbow, with the drawing test ready
+  const S = sets.get(id); openView(id, looking && !S.own ? 'Rainbow trail' : 'Sky removed');
+  if (looking && !S.finder) { tab = 'Circle'; arrange(); }
+}
+function to3d(v) {
+  const S = sets.get(v.set), t = new Date(S.times[v.frame]).toISOString(), c = EYE[S.cam || 'soho'];
+  tell({type: 'see3d', hash: `v1-d${t.replace(/\D/g, '')}${S.d3 ? '-o' + S.d3 : ''}-c${c}`, craft: S.craft,
+    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.fresh ? 'I marked no comet in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
+}
+const HINTS = [
+  ['Play the frames. A comet moves in a straight line, a little each frame.', 'Play', () => toggle()],
+  ['Draw around anything that moves like that.', 'Draw', () => { tab = 'Circle'; tools(); }],
+  ['Read how far to trust the answer. The test misses real comets, and noise can fool it.', 'Test it', () => { tab = 'Circle'; tools(); }],
+  ['Found one? It is unexplained until it is checked against known reports. Reporting it is your step.', 'Start again', () => { hint = 0; guide(); }]];
+function guide() {
+  const g = $('guide'); g.hidden = !looking || !views.length || hint < 0; if (g.hidden) return;
+  const [t, name, go] = HINTS[hint];
+  g.replaceChildren(el('p', {}, el('b', {textContent: `${hint + 1} of ${HINTS.length}. `}), t), el('div', {}, el('button', {textContent: name, onclick: go}), ...(hint < HINTS.length - 1 ? [el('button', {textContent: 'Next step', onclick: () => { hint++; guide(); }})] : []), el('button', {textContent: 'Hide steps', onclick: () => { hint = -1; arrange(); }})));
+}
+$('craft').onchange = e => { craft = e.target.value; drawLib(); };
+/* verdicts copied from the old page: one line each, a note may run over several lines */
+function bringIn(text) {
+  const all = readNotes(), ids = new Set([...sets.values()].map(S => S.finder).filter(Boolean)), got = []; let cur = null, kept = 0;
+  for (const l of text.split(/\r?\n/)) {
+    const m = l.match(/^\s*(\S+) \(.*?\): (Looks like a comet|Not a comet|Not sure|no verdict)(?:\. (.*))?$/);
+    if (m) { cur = ids.has(m[1]) ? {id: m[1], v: Object.keys(VERDICT).find(k => VERDICT[k] === m[2]) || '', note: m[3] || ''} : null; if (cur) got.push(cur); } else if (cur) cur.note += '\n' + l;
+  }
+  for (const {id, v, note} of got) { if (all[id]?.v || all[id]?.note) { kept++; continue; } if (v || note.trim()) all[id] = {v, note: note.trim(), at: Date.now()}; }
+  notes = all; const saved = saveNotes(); drawLib(); if (views.length) panel();
+  return !got.length ? 'I found no verdicts in that text.' : `${saved ? 'Brought in' : 'Shown until you close the page, because this browser would not keep them:'} ${got.length - kept}.` + (kept ? ` Left ${kept} as they were, because you already have a verdict here.` : '');
+}
+$('oldgo').onclick = () => { $('oldmsg').textContent = bringIn($('oldtext').value); };
+addEventListener('message', e => {
+  if (e.source !== parent || e.data?.tool !== 'comet') return;
+  if (e.data.type === 'sleep') { // hidden: stop, save, and give back the memory of pictures not on show
+    for (const v of views) v.playing = false; playIcon(); clearTimeout(saveTimer); const d = save(); if (d.views.length) try { last = d; localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
+    asleep = true; for (const [k, l] of layers) if (!needed.has(k)) { layers.delete(k); layerBytes -= l.full.byteLength + l.half.byteLength; }
+  } else if (e.data.type === 'wake') { asleep = false; notes = readNotes(); if ($('lib').open) drawLib(); arrange(); }
+  else if (e.data.type === 'set' && sets.has(e.data.id)) { change(); if ($('lib').open) $('lib').close(); pickSet(e.data.id); }
+});
+function begin() {
+  if (!looking) $('finpart').after($('freshpart')); // fresh frames come first only when looking for comets
+  if (views.length) { tell({type: 'ready'}); return; }
+  const id = ASK.get('set'); if (id && sets.has(id)) pickSet(id); else openLib(); tell({type: 'ready'});
+}
+
+/* ---- start ---- */
+async function start(d) {
+  const list = await (await fetch('sets.json')).json();
+  for (const id of ORDER) { const s = list.find(x => x.id === id); if (!s) continue;
+    sets.set(id, {name: id, dir: 'sets/' + id, note: NOTE[id], craft: 'soho', d3: D3[id], n: s.frames.length, W: 1024, H: 1024, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), mid: MID, disc: DISC}); }
+  try { const r = await fetch('finder.json'); if (r.ok) for (const [i, s] of (await r.json()).entries()) {
+    const day = (s.frames.find(f => f.p) || s.frames[0]).t.slice(0, 10), id = 'f-' + s.id;
+    sets.set(id, {finder: s.id, craft: s.cam === 'ccor2' ? 'solar1' : 'goes19', rank: i + 1, name: `Track ${i + 1}`, label: KIND[s.label] ? s.label : 'unexplained', score: s.score, day, camera: s.camera, cam: s.cam, dir: 'finder/' + s.id, who: s.name || '', note: s.note || '', n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), guess: s.frames.map(f => f.g), rep: s.frames.map(f => f.r), mid: s.mid, disc: {ccor1: 230, ccor2: 150}[s.cam] || 0});
+  } else finderGone = true; } catch { finderGone = true; }
+  try { const r = await fetch('extra.json'); if (r.ok) for (const s of await r.json()) sets.set(s.id, {name: s.name, craft: s.craft, camera: s.camera, cam: s.cam, fresh: s.label === 'fresh', d3: D3[s.id], dir: 'extra/' + s.id, note: s.note, n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.label === 'fresh' ? [] : s.frames.map(f => f.p), mid: s.mid, disc: {ccor1: 180, ccor2: 150, cor2: 80, cor2b: 110}[s.cam] || DISC}); } catch {}
+  try { last = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  try { notes = JSON.parse(localStorage.getItem(NOTES)) || {}; } catch {}
+  if (!last?.views?.length) last = null;
+  // blank on every visit; only a refresh while the page is open carries the open sets over
+  if (d?.v === 2 && d.views?.length) { const keepLast = last; last = d; reopen(); past = []; last = keepLast; }
+  else if (ASK.get('resume') && last) { const keepLast = last; reopen(); past = []; last = keepLast; }
+  arrange(); requestAnimationFrame(tick); begin();
+}
+const go = d => start(d).catch(e => { $('stage').replaceChildren(el('p', {className: 'empty', textContent: 'The list of sets did not load. Reload the page. (' + e.message + ')'})); });
+if (window.claude?.hot?.ready) window.claude.hot.ready(go); else go(window.claude?.hot?.data);
+}

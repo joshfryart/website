@@ -1,189 +1,26 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Comets in 3D · Josh Fry Art</title>
-<meta name="description" content="Every NASA-listed comet, the planets and spacecraft in 3D, for any date from 1980 to 2040.">
+<html lang="en"><head><meta charset="utf-8">
+<title>Comet tool · Josh Fry Art</title>
+<meta name="description" content="Pick a spacecraft and play its real pictures, look for comets, or see every NASA-listed comet in 3D.">
 <meta name="theme-color" content="#0b0b0d">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
-<style>
-:root{color-scheme:dark;--bg:#0b0b0d;--panel:#141418;--lift:#212127;--line:#3b3a42;--edge:#77737f;--ink:#f4f0e8;--dim:#b3aea4;--sun:#ffd64a}
-*{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%;scrollbar-color:var(--line) var(--bg)}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
-::selection{background:var(--sun);color:#111}
-h1{font-size:1.25rem;line-height:1.1;font-weight:700;font-stretch:80%;margin:0}
-h2{font-size:1.0625rem;line-height:1.25;font-weight:600;margin:0}
-h3{font-size:1rem;line-height:1.3;font-weight:600;margin:0}
-p,ul{margin:0;max-width:68ch}ul{padding-left:20px}li+li{margin-top:8px}
-a{color:inherit;text-underline-offset:3px}[hidden]{display:none!important}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.quiet{color:var(--dim);font-size:.9375rem}
-.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-
-/* controls: one shape, three jobs. Plain button = do it. Joined row = choose one. Tick box = show or hide. */
-button,input,select{font:inherit;color:var(--ink);background:var(--lift);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 14px;max-width:100%}
-button{display:inline-flex;align-items:center;justify-content:center;text-align:center;gap:8px;cursor:pointer;line-height:1.2;touch-action:manipulation;transition:background-color .15s,border-color .15s,color .15s}
-input::placeholder{color:var(--dim);opacity:1}select,input[type=date],input[type=time]{padding:6px 10px;font-variant-numeric:tabular-nums}
-@media(hover:hover){button:hover:not(:disabled),select:hover:not(:disabled){border-color:var(--edge);background:#2b2b32}}
-button:active:not(:disabled){background:#35343d}
-:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-button:disabled,select:disabled{opacity:.5;cursor:default}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.row>select,.row>input{flex:1 1 90px}#day{flex-grow:3}#hour{flex-grow:2}#pics{width:100%}.unit,.line{color:var(--dim)}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
-.seg button{background:none;border-color:transparent;padding:6px 4px;font-stretch:88%;text-wrap:balance}
-.seg button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--ink);color:#111;font-weight:600}
-#stand{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}#cams{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}#cams button{white-space:nowrap;padding-inline:2px}
-.togs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,212px),1fr));gap:0 12px}.togs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.tog{justify-content:flex-start;background:none;border-color:transparent;padding:6px 0;text-align:left;gap:10px}
-.box{display:grid;place-items:center;flex:none;width:22px;height:22px;border:1.5px solid var(--edge);border-radius:5px}.box .ic{width:16px;height:16px;stroke-width:3;visibility:hidden}
-.tog[aria-pressed=true] .box{background:var(--ink);border-color:var(--ink);color:#111}.tog[aria-pressed=true] .ic{visibility:visible}
-.tog[aria-pressed=false]{color:var(--dim)}
-.tog i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}.tog i.ring{background:none;border:2px solid var(--c)}.tog i.gem{width:10px;height:10px;margin:0 1px;border-radius:0;transform:rotate(45deg)}
-.tog i.solid,.tog i.dash{width:20px;height:0;border-radius:0;background:none;border-top:3px solid var(--c)}.tog i.dash{border-top-style:dashed}
-
-/* one screen: views on top, the picture, the clock, then one row of worded doors. A door opens one short panel between the clock and the row. */
-.app{position:relative;display:flex;flex-direction:column;height:100vh;height:100svh;min-height:560px}
-header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 16px 8px}
-h1{flex:1}header [role=tablist],#sharing{flex:1 0 100%}
-#sharing{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}#link{flex:1 1 200px}#copied{flex:1 0 100%;color:var(--dim);font-size:.9375rem}#copied:empty{display:none}
-main{flex:1;display:flex;flex-direction:column;min-height:0}
-.map{flex:1;display:flex;flex-direction:column}
-.frame{position:relative;flex:1;min-height:110px}
-.stage{position:absolute;inset:0;background:#000}
-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}canvas:focus-visible{outline-offset:-3px}
-.home{flex:none;display:inline-flex;align-items:center;min-height:44px;color:var(--dim)}
-.over{position:absolute;left:16px;right:16px;top:10px;pointer-events:none;font-size:.9375rem;line-height:1.35;text-shadow:0 1px 3px #000,0 0 6px #000}
-.over b{display:block;font-size:1.375rem;line-height:1.2;font-stretch:85%;font-variant-numeric:tabular-nums}
-.zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}.zoom button{width:44px;min-width:44px;padding:0}
-.pickbar{position:absolute;left:12px;right:120px;bottom:12px;display:flex;pointer-events:none}
-#picked{pointer-events:auto;justify-content:flex-start;text-align:left;gap:12px;padding:6px 12px;border-color:var(--edge);white-space:nowrap}
-#pname{color:var(--sun);font-weight:600;font-stretch:90%;overflow:hidden;text-overflow:ellipsis}#picked[aria-expanded=true] .more{color:var(--dim)}
-.bar{display:flex;gap:14px;align-items:center;padding:6px 16px}
-.bar input{flex:1;appearance:auto;padding:0;border:0;background:none;accent-color:var(--sun)}
-.play{background:var(--sun);border-color:var(--sun);color:#111;font-weight:600;min-width:104px}
-@media(hover:hover){.play:hover:not(:disabled){background:#ffe27d;border-color:#ffe27d}}.play:active:not(:disabled){background:#e9bf2f}
-.play .ic+.ic,.play[aria-pressed=true] .ic:first-child{display:none}.play[aria-pressed=true] .ic+.ic{display:block}
-
-.side{display:flex;flex-direction:column;flex:none}
-.dock{order:2;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
-.dock button{background:none;border-color:transparent;min-height:48px;padding:6px 2px;font-weight:600;font-stretch:88%}
-.dock button[aria-expanded=true]{background:var(--ink);color:#111}
-.panel{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;max-height:max(200px,min(46vh,100vh - 380px));max-height:max(200px,min(46svh,100svh - 380px));overflow-y:auto;overscroll-behavior:contain;padding:0 16px 14px;background:var(--panel);border-top:1px solid var(--line)}
-.phead{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:6px 0 2px;background:var(--panel)}.phead h2,.phead input{flex:1}
-.block{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-#pick0 strong,#pick1 strong{display:block;color:var(--sun);font-size:1.25rem;line-height:1.2;font-weight:600;font-stretch:90%;margin-bottom:6px;overflow-wrap:anywhere}
-#pick0 p+p,#pick1 p+p{margin-top:6px}#pick0 p:nth-of-type(n+3),#pick1 p:nth-of-type(n+3){color:var(--dim)}
-.panel:has(#tools:not([hidden])) .hint{display:none}
-#say:empty{display:none}#say{color:var(--sun)}
-#hits{display:grid;color:var(--dim)}#hits button{justify-content:flex-start;text-align:left;background:none;border-color:transparent;border-radius:0;border-bottom-color:var(--line);padding:6px 2px;color:var(--ink)}
-#tools button{flex:1 1 auto;padding:6px 10px;font-stretch:90%}
-.row.four{flex-wrap:nowrap}.row.four button{flex:1 1 0;padding-inline:4px;font-stretch:90%;white-space:nowrap}
-.steps{grid-auto-columns:auto}.steps button{white-space:nowrap;padding-inline:2px}.block h3{margin-top:8px}
-@media(max-width:480px){header [role=tablist] button{font-size:.9375rem}}
-@media(max-width:350px){.dock button{font-size:.9375rem}header{padding-inline:12px}.panel{padding-inline:12px}.bar{padding-inline:12px}}
-/* the keyboard covers the bottom of a phone, so the finder goes to the top while you type */
-@media(max-width:899px),(max-height:520px){.panel[data-typing=yes]{position:fixed;inset:0 0 auto;z-index:6;max-height:50vh;max-height:50svh;border-top:0;border-bottom:1px solid var(--line);box-shadow:0 12px 32px #000c}.panel[data-typing=yes] .shut{display:inline-flex}}
-
-.notes{border-top:1px solid var(--line);background:var(--panel);padding:16px 16px 32px}.notes:focus{outline:none}
-.notes>*{max-width:900px;margin-inline:auto}
-details{border-bottom:1px solid var(--line)}
-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
-summary .ic{color:var(--dim);transition:transform .2s cubic-bezier(.16,1,.3,1)}details[open] summary .ic{transform:rotate(180deg)}
-.fold{padding:4px 0 24px}.fold table{margin:16px 0}.fold p+p{margin-top:8px}
-.src{font-size:.875rem;color:var(--dim);padding-top:20px}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--dim)}
-.yes,.no{font-weight:600}.no{color:#ffa48c}.yes{color:#a5d977}
-@media(max-width:640px){thead{display:none}tr{display:grid;gap:2px;padding:12px 0;border-bottom:1px solid var(--line)}td{border:0;padding:0}td:first-child{font-weight:600}td:nth-child(2)::before,td:nth-child(3)::before{content:attr(data-h) ": ";color:var(--dim)}}
-
-/* room for two columns: a wide screen, or a phone on its side. The doors sit on top of the second column and one panel is always open. */
-@media(min-width:900px),(min-width:640px) and (max-height:520px){
- .app{min-height:300px}
- header{flex-wrap:nowrap;height:56px;padding:0 20px;gap:0 24px;border-bottom:1px solid var(--line)}
- h1{flex:none}header [role=tablist]{flex:0 1 480px;margin-inline:auto}#share{flex:none;order:1}
- #sharing{position:absolute;right:20px;top:52px;z-index:4;width:min(420px,90vw);padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
- main{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,32vw,380px);grid-template-rows:minmax(0,1fr)}
- .map,.frame{min-height:0}.bar{padding:8px 20px}
- .side{min-height:0;background:var(--panel);border-left:1px solid var(--line)}
- .dock{order:0;padding:4px 8px;border-top:0;border-bottom:1px solid var(--line)}.dock button{font-size:.9375rem;font-stretch:84%}
- .panel{flex:1;max-height:none;border-top:0;padding:6px 20px 20px}.shut{display:none}
-}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
-</style></head><body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"></path></symbol><symbol id="minus" viewBox="0 0 20 20"><path d="M4 10h12"></path></symbol><symbol id="down" viewBox="0 0 20 20"><path d="M4.5 7.5 10 13l5.5-5.5"></path></symbol><symbol id="tick" viewBox="0 0 20 20"><path d="m4.5 10.5 3.7 3.7L15.5 6.5"></path></symbol><symbol id="go" viewBox="0 0 20 20"><path d="M6 4v12l10-6z" fill="currentColor"></path></symbol><symbol id="hold" viewBox="0 0 20 20"><path d="M7 4.5v11M13 4.5v11" stroke-width="3"></path></symbol></svg>
-<div class="app" id="top">
-<header><a class="home" href="../" aria-label="Back to the garden">Garden</a><h1>Comets in 3D</h1><button id="share" aria-expanded="false" aria-controls="sharing">Share</button>
-<div role="tablist" class="seg" aria-label="Views"><button role="tab" id="t0" aria-selected="true" aria-controls="v0">Any date</button><button role="tab" id="t1" aria-selected="false" aria-controls="v1">Through a camera</button><button role="tab" id="t2" aria-selected="false" aria-controls="v2">Into the Sun</button></div>
-<div id="sharing" hidden><input id="link" readonly aria-label="Link to this view"><button id="unshare">Close</button><span id="copied" role="status"></span></div></header>
-
-<main>
-<div class="map">
-<div class="frame">
-<section id="v0" class="stage" role="tabpanel" aria-labelledby="t0"><canvas id="sky" tabindex="0" aria-label="3D map of the Sun, planets, spacecraft and comets"></canvas><div class="over"><b id="date0">Loading…</b><span id="count0"></span></div><div class="zoom"><button data-z="0,1.35" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#plus"></use></svg></button><button data-z="0,.74" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#minus"></use></svg></button></div></section>
-<section id="v1" class="stage" role="tabpanel" aria-labelledby="t1" hidden><canvas id="cam" tabindex="0" aria-label="What the camera should see, with the real picture when there is one"></canvas><div class="over"><b id="date1"></b><span id="count1"></span></div><div class="zoom"><button data-z="1,1.35" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#plus"></use></svg></button><button data-z="1,.74" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#minus"></use></svg></button></div></section>
-<section id="v2" class="stage" role="tabpanel" aria-labelledby="t2" hidden><canvas id="near" tabindex="0" aria-label="3D path of comet MAPS near the Sun"></canvas><div class="over"><b id="date2"></b><span id="count2"></span></div><div class="zoom"><button data-z="2,1.35" aria-label="Zoom in"><svg class="ic" aria-hidden="true"><use href="#plus"></use></svg></button><button data-z="2,.74" aria-label="Zoom out"><svg class="ic" aria-hidden="true"><use href="#minus"></use></svg></button></div></section>
-<div class="pickbar" data-for="01"><button id="picked" aria-expanded="false" aria-controls="p-find" hidden><span id="pname"></span><span class="more">Facts</span></button></div>
-</div>
-<div class="bar" data-for="01"><button class="play" id="play0" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#go"></use></svg><svg class="ic" aria-hidden="true"><use href="#hold"></use></svg><span id="word0">Play</span></button><input type="range" id="time0" min="0" max="22280" step="1" value="17000" aria-label="Date, 1980 to 2040"></div>
-<div class="bar" data-for="2" hidden><button class="play" id="play1" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#go"></use></svg><svg class="ic" aria-hidden="true"><use href="#hold"></use></svg><span id="word1">Play</span></button><input type="range" id="time1" min="1132.6" max="1134.95" step=".005" value="1134.2" aria-label="Time"></div>
-</div>
-
-<div class="side">
-<nav class="dock" aria-label="Controls"><button data-door="find" data-for="01" aria-expanded="false" aria-controls="p-find">Find</button><button data-door="date" data-for="01" aria-expanded="false" aria-controls="p-date">Date</button><button data-door="show" data-for="012" aria-expanded="false" aria-controls="p-show">Show</button><button data-door="camera" data-for="1" aria-expanded="false" aria-controls="p-camera" hidden>Camera</button><button data-door="from" data-for="2" aria-expanded="false" aria-controls="p-from" hidden>Look from</button><button id="about">About</button></nav>
-
-<section class="panel" id="p-find" aria-label="Find, and your pick" data-typing="no" hidden>
- <div class="phead"><input type="search" id="find" placeholder="Find a comet or asteroid" aria-label="Find a comet or asteroid" autocomplete="off" enterkeyhint="search"><button class="shut" data-shut="find">Close</button></div>
- <div id="hits" hidden></div>
- <div id="pick0">Tap a dot to see which comet it is.</div><div id="pick1" hidden></div>
- <p class="quiet hint" data-for="0">Drag to turn it, pinch or press + to zoom, tap a comet to pick it.</p>
- <div id="tools" class="row" hidden><button id="pass" aria-label="Go to its closest pass">Closest pass</button><button id="through" aria-label="See it through a camera">Through a camera</button><button id="drop">Clear</button></div><p id="say" role="status"></p></section>
-
-<section class="panel" id="p-date" aria-labelledby="h-date" hidden>
- <div class="phead"><h2 id="h-date">Date and time</h2><button class="shut" data-shut="date">Close</button></div>
- <div class="row"><input type="date" id="day" min="1980-01-01" max="2040-12-31" aria-label="Day"><input type="time" id="hour" aria-label="Time, UTC"><span class="unit">UTC</span></div>
- <div class="seg steps"><button data-s="-1" aria-label="Back one day">−1 day</button><button data-s="-.0416666667" aria-label="Back one hour">−1 h</button><button id="today">Now</button><button data-s=".0416666667" aria-label="Forward one hour">+1 h</button><button data-s="1" aria-label="Forward one day">+1 day</button></div>
- <label class="row line">Play at<select id="speed"><option value="0.0416667">1 hour a second</option><option value="1">1 day a second</option><option value="10" selected>10 days a second</option><option value="60">60 days a second</option></select></label>
- <p class="quiet">Any date from 1980 to 2040</p></section>
-
-<section class="panel" id="p-show" aria-labelledby="h-show" hidden>
- <div class="phead"><h2 id="h-show">Show</h2><button class="shut" data-shut="show">Close</button></div>
- <div class="togs two" data-for="1" hidden><button class="tog" id="m3" aria-pressed="true"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span>Real picture</button><button class="tog" id="m0" aria-pressed="true"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span>Comets</button><button class="tog" id="m1" aria-pressed="true"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span>Stars</button><button class="tog" id="m2" aria-pressed="true"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span>Planets</button></div>
- <div class="togs" data-for="01"><button class="tog" id="k0" aria-pressed="true" style="--c:#8fd0ee"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span><i class="dot"></i>Orbit shape measured</button><button class="tog" id="k1" aria-pressed="true" style="--c:#e79bd0"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span><i class="ring"></i>Orbit shape assumed</button><button class="tog" id="k3" aria-pressed="false" style="--c:#a5d977"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span><i class="gem"></i>Known asteroids</button><button class="tog" id="m4" hidden aria-pressed="false">Known asteroids</button><button class="tog" id="k2" aria-pressed="false"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span>Sungrazer family only</button></div>
- <div class="row" data-for="0" role="group" aria-labelledby="h-mid"><span id="h-mid">In the middle</span><div class="seg" style="flex:1 1 200px"><button data-o="Sun" aria-pressed="true">Sun</button><button data-o="Earth" aria-pressed="false">Earth</button><button data-o="comet" aria-pressed="false">My pick</button></div></div>
- <p class="quiet" data-for="0">Distances are to scale. Dots are not: at true size you could not see them. Dim dots may be badly off on this date.</p>
- <div class="block" data-for="2" hidden><div class="togs"><button class="tog" id="n0" aria-pressed="true" style="--c:#8fd0ee"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span><i class="solid"></i>Published orbit</button><button class="tog" id="n1" aria-pressed="true" style="--c:#ff7a59"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span><i class="dot"></i>Measured by two cameras</button><button class="tog" id="n2" aria-pressed="true" style="--c:#e79bd0"><span class="box"><svg class="ic" aria-hidden="true"><use href="#tick"></use></svg></span><i class="dash"></i>Assumed from the family</button></div>
- <h3>Comet MAPS (C/2026 A1), April 2 to 4, 2026</h3>
- <p>The blue path comes from telescopes on the ground, before any of these cameras saw it.</p><p>The orange dots use no orbit at all, only where GOES-19 and STEREO-A saw it at the same moment.</p><p>The pink path is what you get from one camera if you only assume “it is a normal Kreutz comet” and fit its arrival time. The Sun is drawn to scale.</p></div></section>
-
-<section class="panel" id="p-camera" aria-labelledby="h-camera" hidden>
- <div class="phead"><h2 id="h-camera">Camera</h2><button class="shut" data-shut="camera">Close</button></div>
- <div class="seg" id="cams"><button data-c="c3">SOHO C3</button><button data-c="c1">GOES-19</button><button data-c="cor2">STEREO-A</button><button data-c="cor2b">STEREO-B</button><button data-c="c2">SWFO-L1</button></div>
- <select id="pics" aria-label="Real pictures"></select>
- <div class="row four"><button id="prev" aria-label="Earlier picture">Earlier</button><button id="next" aria-label="Later picture">Later</button><button id="onit" aria-label="Zoom on my pick">My pick</button><button id="whole" aria-label="Whole picture">Whole</button></div>
- <p id="cap1" class="quiet"></p></section>
-
-<section class="panel" id="p-from" aria-labelledby="h-from" hidden>
- <div class="phead"><h2 id="h-from">Look from</h2><button class="shut" data-shut="from">Close</button></div>
- <div class="seg" id="stand"><button data-c="">The side</button><button data-c="GOES-19">GOES-19</button><button data-c="SOHO">SOHO</button><button data-c="STEREO-A">STEREO-A</button></div></section>
-</div>
-</main>
-</div>
-<!--RESULTS--><section class="notes" id="notes" tabindex="-1" aria-label="About this page">
-<p><button id="up">Back to the picture</button></p>
-<details><summary><h2>What can still be off</h2><svg class="ic"><use href="#down"></use></svg></summary><div class="fold"><ul><li>A match with NASA shows the sums are right. It does not prove a poorly watched comet was really there.</li><li>Dim dots are comets on old or brief sightings, far from their date. They can be badly off. Tap one to see how sure its orbit is.</li><li>For a few comets that Jupiter pulled hard, the “closest to the Sun” date shown can be a different pass from the nearest one. In a test it was 9 of 5,078 dates. The dot is still in the right place.</li><li>Almost every comet SOHO found was watched too briefly to measure the shape of its path, so a standard one is assumed.</li><li>The page uses more than one NASA orbit for 153 comets, and picks the one set nearest your date, so the dot can jump when it switches. NASA’s own two orbits for comet 252P are up to 0.15 AU apart.</li><li>Broken-off pieces appear only from the day they were first told apart.</li><li>Spacecraft appear days to months after launch, and are left out where NASA’s own path for them jumps: SOHO for five days in August 1998, STEREO-B from August 2016. NASA’s paths for SOHO, STEREO-A and SWFO-L1 end in early 2027, so they vanish then.</li><li>Small sungrazers stop at their closest pass. Four that fell apart stop there too: LINEAR (C/1999 S4), Elenin, ISON and MAPS. Others that broke up, like ATLAS (C/2019 Y4), keep going as if whole.</li><li>Asteroid places come from NASA’s one current orbit for each. After a close pass by Earth the later path is less sure, most of all for 2024 YR4 after December 2032.</li><li>GOES-19 after January 24, 2027 is our own estimate. NASA lists no places for it yet.</li><li>Most small comets SOHO has found since about 2010 have no published orbit, so they are not here.</li><li>This page does not find new comets.</li></ul></div></details>
-<details><summary><h2>How well do the places hold up?</h2><svg class="ic"><use href="#down"></use></svg></summary><div class="fold"><p>The pass marks were written before anything was compared. The numbers come from this page’s own code, checked against fresh answers from NASA’s Horizons service, a second star catalogue, and the pictures themselves.</p>
-<table><thead><tr><th>What</th><th>Checked</th><th>Worst miss</th><th>Result</th></tr></thead><tbody><tr><td data-h="What">Planets</td><td data-h="Checked">320 random times</td><td data-h="Worst miss">31,000 km, for Uranus</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Spacecraft</td><td data-h="Checked">Every day each one is drawn (30,530 places), and 200 random times</td><td data-h="Worst miss">10,300 km for SOHO, over three days in February 1999. Otherwise under 3,000</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Comets, against the NASA orbit each uses</td><td data-h="Checked">1,671 places, 275 comets</td><td data-h="Worst miss">150,000 km, 0.001 of the Earth–Sun distance</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Asteroids</td><td data-h="Checked">864 places, and 4,032 more by the reviewer, all 72 asteroids</td><td data-h="Worst miss">7,800 km, for 2000 BD19</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Asteroids passing close to Earth</td><td data-h="Checked">All 23 passes within 0.05 AU on NASA’s list, 1980 to 2040</td><td data-h="Worst miss">5,300 km, for Ryugu in 2033, 7 million km away</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Directions from the cameras</td><td data-h="Checked">200</td><td data-h="Worst miss">12 arcseconds, a fifth of a SOHO picture dot</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Stars</td><td data-h="Checked">298 stars, in 1980, 2000 and 2040</td><td data-h="Worst miss">23 arcseconds, for Alpha Centauri</td><td data-h="Result" class="yes">Pass</td></tr>
-<tr><td data-h="What">Stars on the real pictures</td><td data-h="Checked">394 pictures, about 12,600 star marks</td><td data-h="Worst miss">Typical 0.2 of a picture dot</td><td data-h="Result" class="no">306 pictures pass. The other 88 say why under the picture</td></tr>
-<tr><td data-h="What">Comet heads on the real pictures</td><td data-h="Checked">30 pictures of known comets</td><td data-h="Worst miss">By eye, every mark sits on the head wherever the head can be seen. For one, only the tail shows past the blocking disc</td><td data-h="Result" class="no">Partly. A blind search landed within 4 dots on the clear ones, was pulled down the tail on over-bright ones, and lost a few</td></tr>
-</tbody></table>
-<p>We also broke things on purpose: a clock one hour wrong, the wrong spacecraft, a mirrored picture, another comet’s orbit and more. Each was caught, with one limit: Jupiter and the planets beyond move so little in an hour that a one-hour clock error would not show there. The first full run failed three marks. Two spacecraft were off on a few days and comet directions were too coarse. Then an independent reviewer, with its own code, found spacecraft drawn wrong in their first days after launch, comets using an orbit that was not the nearest one, and broken pieces drawn before they existed. Those were fixed and tested again on new random dates. Its second look found the places right, plus three broken pieces shown too early, now fixed, and speeds off near Jupiter, now within 2%. A third look found no wrong place that this page doesn’t mention. The asteroids came later and got their own review: every place it tried held up, but some closest-pass dates in the text named the wrong pass, now fixed.</p></div></details>
-<details><summary><h2>What is in it</h2><svg class="ic"><use href="#down"></use></svg></summary><div class="fold"><ul><li>Every comet on NASA JPL’s list that comes within 60 AU of the Sun between 1980 and 2040: 3,694 of them, plus the interstellar visitor ’Oumuamua.</li><li>The planets’ pulls on each comet, taken from NASA’s own calculations. In between, the page moves things along orbits that stay within about 0.001 AU of NASA’s.</li><li>72 known asteroids, off until you switch them on: the brightest ones, well-tracked ones that pass very close to the Sun, most of those a spacecraft has visited, and a few famous ones like Apophis. The page has only these, out of more than a million known.</li><li>What five sun-watching cameras should see on any date they were working.</li><li>394 real pictures: 376 from SOHO, about one a month from 1996 to 2026 plus some known comet passes, and 18 of comet MAPS from GOES-19 and STEREO-A, April 2 to 4, 2026.</li><li>Stars that drift with the years, as real stars do.</li></ul></div></details>
-<p class="src">Orbits and spacecraft places: NASA JPL small-body list and Horizons, read December 25, 2026. Pictures: ESA/NASA SOHO LASCO, NOAA GOES-19 CCOR-1, NASA STEREO-A COR2, with the steady glow taken out. Stars: HYG database (Hipparcos, Yale and Gliese lists), by David Nash, CC BY-SA 4.0. Second star list for the check: Yale Bright Star Catalogue.</p></section>
-<!--/RESULTS-->
-<script src="orbit.js"></script><script src="model.js"></script><script src="app.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
+<link rel="stylesheet" href="shell.css">
+</head><body>
+<nav id="bar" aria-label="Open views" hidden><button id="home" aria-label="Start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg></button><div id="tabs"></div></nav>
+<p id="say" class="vh" role="status"></p>
+<div id="note" hidden><span id="line"></span><button id="play" hidden>Play frames from this day</button><button id="shut" aria-label="Hide this line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+<main id="start"><div class="in">
+  <a class="garden" href="../">Back to the garden</a>
+  <h1>Comet tool</h1>
+  <p class="lead">Pick a spacecraft, then what to do. Up to 3 views at once.</p>
+  <button id="back" class="wide" hidden></button>
+  <div id="crafts"></div>
+  <button id="map" class="wide"></button>
+  <p id="foot" class="dim"></p>
+</div></main>
+<div id="stack" hidden><div id="load" role="status" hidden><b id="loadt"></b><p id="loadp"></p><div id="loadb" class="two" hidden><button id="again" class="main">Try again</button><button id="anyway">Show it anyway</button></div></div></div>
+<dialog id="full" aria-labelledby="fullt"><h2 id="fullt">3 views are open. Close one to open another.</h2><div id="fulls"></div><button id="fullx">Keep all 3</button></dialog>
+<dialog id="sure" aria-labelledby="suret"><h2 id="suret">Close this view?</h2><p>Your own pictures are open in it. They go when it closes, and the files on your device stay.</p><div class="two"><button id="surey">Close view</button><button id="suren" class="main">Keep it</button></div></dialog>
+<script src="shell.js"></script>
 </body></html>

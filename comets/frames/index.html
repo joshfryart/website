@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Comet tool, frames</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
+</head><body>
+<header>
+  <h1>Frames</h1>
+  <button id="undo" disabled>Undo</button>
+  <button id="cols" aria-label="Tiles per row">Tiles</button>
+  <button id="tool">Tools</button>
+  <button id="add" class="main">Add set</button>
+</header>
+<section id="guide" aria-label="How to look for comets" hidden></section>
+<main id="work">
+  <section id="stage" aria-label="Open sets"></section>
+  <aside id="panel" aria-label="Settings for the picked set">
+    <div id="phead"><select id="pname" aria-label="Set these tools change"></select>
+      <button id="pprev" aria-label="This set, back one frame"><svg viewBox="0 0 24 24"><path d="M17 5v14L8 12zM5 5h2.5v14H5z"/></svg></button>
+      <button id="pplay" aria-label="Play this set"><svg viewBox="0 0 24 24"><path id="pplayicon" d="M7 4v16l13-8z"/></svg></button>
+      <button id="pnext" aria-label="This set, forward one frame"><svg viewBox="0 0 24 24"><path d="M7 5v14l9-7zM16.5 5H19v14h-2.5z"/></svg></button>
+      <button id="pdone">Done</button></div>
+    <nav id="tabs"></nav>
+    <div id="pbody"></div>
+  </aside>
+</main>
+<footer>
+  <div id="scope" role="group" aria-label="What the play buttons move">
+    <button id="s-all">All sets</button><button id="s-one">This set</button>
+  </div>
+  <div id="moves">
+    <button id="prev" aria-label="Back one frame"><svg viewBox="0 0 24 24"><path d="M17 5v14L8 12zM5 5h2.5v14H5z"/></svg></button>
+    <button id="play" class="main" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
+    <button id="next" aria-label="Forward one frame"><svg viewBox="0 0 24 24"><path d="M7 5v14l9-7zM16.5 5H19v14h-2.5z"/></svg></button>
+  </div>
+  <label id="spd">Speed <select id="speed"></select></label>
+</footer>
+<dialog id="lib" aria-labelledby="libt">
+  <h2 id="libt">Add or remove sets</h2>
+  <label id="craftrow">Spacecraft <select id="craft"><option value="">All of them</option><option value="soho">SOHO</option><option value="goes19">GOES-19</option><option value="solar1">SOLAR-1</option><option value="stereoa">STEREO-A</option><option value="stereob">STEREO-B</option></select></label>
+  <div id="freshpart"><h3>Fresh frames, nothing marked</h3>
+  <p>I marked no comet here. I haven't searched them, so there may be one or none.</p>
+  <div id="freshlist" class="sets"></div></div>
+  <div id="listpart"><h3>Known comets</h3>
+  <p>Each has a comet on record, good for practice. Add a set twice to compare two looks.</p>
+  <div id="liblist" class="sets"></div></div>
+  <div id="finpart"><h3 id="fint">Finder results</h3>
+  <p>Tracks my comet finder kept, strongest first for each camera. Unexplained means I have not matched it to anything known. It does not mean a new comet. New tracks show here when I update this page.</p>
+  <div id="finlist" class="sets"></div>
+  </div>
+  <h3>Your own pictures</h3>
+  <p>Pick all the frames of one set together: FITS (.fts, .fits), PNG, JPG or a GIF. They stay on this device and close with the page.</p>
+  <label class="file">Choose files<input id="files" type="file" multiple></label>
+  <p id="libmsg" role="status"></p>
+  <details id="old" hidden><summary>Bring verdicts from the old page</summary><p>On the old page tap Copy verdicts, then paste here.</p><textarea id="oldtext" rows="4" aria-label="Verdicts copied from the old page"></textarea><div class="chips"><button id="oldgo">Bring them in</button></div><p id="oldmsg" role="status"></p></details>
+  <div class="chips"><button id="libx" class="main">Done</button><button id="wipe">Remove all</button></div>
+</dialog>
+<script src="pulse.js"></script>
+<script src="app.js"></script>
+</body></html>
