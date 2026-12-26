@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comets in 3D · Josh Fry Art</title>
+<meta name="description" content="Every NASA-listed comet, the planets and spacecraft in 3D, for any date from 1980 to 2040.">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0d;--lift:#1a1a1f;--ink:#f4f0e8;--dim:#b3aea4;--sun:#ffd64a;--orbit:#8fd0ee;--guess:#e79bd0;--meas:#ff7a59;--line:#37363d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{padding:16px 16px 10px;max-width:1240px;margin:auto}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.05;font-weight:700;font-stretch:80%;margin:0 0 6px;text-wrap:balance}
+h2{font-size:clamp(22px,4vw,30px);line-height:1.1;font-stretch:80%;margin:0 0 10px}
+p{margin:0 0 10px;max-width:68ch}header p{color:var(--dim);margin:0}
+[role=tablist]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:1240px;margin:auto;padding:0 16px;gap:6px}
+button{font:inherit;color:var(--ink);background:var(--lift);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 12px;cursor:pointer}
+button[aria-selected=true],button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.stage{position:relative;margin-top:10px;background:#000}
+canvas{display:block;width:100%;height:min(62vh,680px);touch-action:none;cursor:grab}
+#cam{height:min(100vw,72vh,820px)}
+.home{display:inline-flex;align-items:center;min-height:44px;color:var(--dim)}
+.over{position:absolute;left:16px;top:10px;pointer-events:none;font-size:15px;line-height:1.35;text-shadow:0 0 6px #000,0 0 3px #000}
+.over b{display:block;font-size:22px;font-stretch:85%;font-variant-numeric:tabular-nums}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}.zoom button{width:44px;font-size:20px;padding:0}
+.ctl{max-width:1240px;margin:auto;padding:12px 16px 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl input[type=range]{flex:1 1 200px;height:44px;accent-color:var(--sun)}
+input[type=search]{font:inherit;font-size:16px;background:var(--lift);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 12px;flex:1 1 200px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:var(--c)}
+.key[data-ring] i{background:none;border:2px solid var(--c)}
+.key[data-gem] i{width:10px;height:10px;border-radius:0;transform:rotate(45deg);vertical-align:0}.key[aria-pressed=true][data-gem] i{background:#4f8a1f}
+.key i.dash{height:0;width:20px;border-radius:0;background:none;border-top:3px dashed var(--c);vertical-align:4px}
+.info{max-width:1240px;margin:auto;padding:4px 16px 14px;color:var(--dim)}.info strong{color:var(--ink);font-weight:600}
+.band{background:#f4f0e8;color:#16151a;padding:30px 16px}.band.dark{background:var(--lift);color:var(--ink)}.band>div{max-width:1208px;margin:auto}
+table{border-collapse:collapse;width:100%;max-width:900px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid #c9c3b6;vertical-align:top}th{font-weight:600}
+.no{color:#b3261e;font-weight:700}.yes{font-weight:700}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px 40px}ul{margin:0 0 10px;padding-left:20px}li{margin-bottom:7px}
+.src{font-size:14px}a{color:inherit}[hidden]{display:none!important}
+.share #sharing{display:flex;flex:1 1 300px;flex-wrap:wrap;gap:4px 10px;align-items:center}.share span{color:var(--dim)}
+#link,select,input[type=date],input[type=time]{font:inherit;font-size:16px;background:var(--lift);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 10px;max-width:100%}#link{flex:1 1 220px}#pics{flex:1 1 220px}.ctl>span{color:var(--dim)}button:disabled,select:disabled{opacity:.45;cursor:default}
+@media(max-width:600px){table{font-size:14px}.ctl .wide{flex:1 1 100%}}
+</style></head><body>
+<header><a class="home" href="../">Back to the garden</a><h1>Comets in 3D, any date from 1980 to 2040</h1><p>Drag to turn it, pinch or press + to zoom, tap a comet to pick it.</p></header>
+<div role="tablist" aria-label="Views"><button role="tab" id="t0" aria-selected="true" aria-controls="v0">Any date</button><button role="tab" id="t1" aria-selected="false" aria-controls="v1">Through a camera</button><button role="tab" id="t2" aria-selected="false" aria-controls="v2">Into the Sun</button></div>
+
+<div class="ctl share"><button id="share">Share this view</button><span id="sharing" hidden><input id="link" readonly aria-label="Link to this view"><span id="copied" role="status"></span></span></div>
+
+<main>
+<section id="v0" role="tabpanel" aria-labelledby="t0">
+ <div class="stage"><canvas id="sky" aria-label="3D map of the Sun, planets, spacecraft and comets"></canvas><div class="over"><b id="date0">Loading…</b><span id="count0"></span></div><div class="zoom"><button data-z="0,1.35" aria-label="Zoom in">+</button><button data-z="0,.74" aria-label="Zoom out">−</button></div></div>
+</section>
+<section id="v1" role="tabpanel" aria-labelledby="t1" hidden>
+ <div class="stage"><canvas id="cam" aria-label="What the camera should see, with the real picture when there is one"></canvas><div class="over"><b id="date1"></b><span id="count1"></span></div><div class="zoom"><button data-z="1,1.35" aria-label="Zoom in">+</button><button data-z="1,.74" aria-label="Zoom out">−</button></div></div>
+ <div class="ctl" id="cams"><button data-c="c3">SOHO C3</button><button data-c="c1">GOES-19</button><button data-c="cor2">STEREO-A</button><button data-c="cor2b">STEREO-B</button><button data-c="c2">SWFO-L1</button></div>
+ <div class="ctl"><button id="prev" aria-label="Earlier picture">‹</button><select id="pics" aria-label="Real pictures"></select><button id="next" aria-label="Later picture">›</button></div>
+ <div class="ctl"><button id="m3" aria-pressed="true">Real picture</button><button id="m0" aria-pressed="true">Comets</button><button id="m1" aria-pressed="true">Stars</button><button id="m2" aria-pressed="true">Planets</button><button class="key" id="m4" data-gem aria-pressed="false" style="--c:#a5d977"><i></i>Asteroids</button><button id="onit">Zoom on my pick</button><button id="whole">Whole picture</button></div>
+ <div class="info"><p id="cap1"></p><p id="pick1"></p></div>
+</section>
+<div id="clock">
+ <div class="ctl"><button id="play0" aria-pressed="false">Play</button><input class="wide" type="range" id="time0" min="0" max="22280" step="1" value="17000" aria-label="Date, 1980 to 2040"><select id="speed" aria-label="Playing speed"><option value="0.0416667">1 hour a second</option><option value="1">1 day a second</option><option value="10" selected>10 days a second</option><option value="60">60 days a second</option></select></div>
+ <div class="ctl"><input type="date" id="day" min="1980-01-01" max="2040-12-31" aria-label="Day"><input type="time" id="hour" aria-label="Time, UTC"><span>UTC</span><button data-s="-1">− day</button><button data-s="-.0416666667">− hour</button><button data-s=".0416666667">+ hour</button><button data-s="1">+ day</button><button id="today">Now</button></div>
+ <div class="ctl"><input type="search" id="find" placeholder="Find a comet or asteroid" aria-label="Find a comet or asteroid" autocomplete="off"><button data-o="Sun" aria-pressed="true">Sun in the middle</button><button data-o="Earth" aria-pressed="false">Earth</button><button data-o="comet" aria-pressed="false">My pick</button></div>
+ <div class="ctl" id="hits" hidden></div>
+ <div class="ctl"><button class="key" id="k0" aria-pressed="true" style="--c:#3b9cc6"><i></i>Orbit shape measured</button><button class="key" id="k1" data-ring aria-pressed="true" style="--c:#c65aa4"><i></i>Orbit shape assumed</button><button id="k2" aria-pressed="false">Sungrazer family only</button><button class="key" id="k3" data-gem aria-pressed="false" style="--c:#a5d977"><i></i>Known asteroids</button></div>
+ <div class="info"><p id="pick0">Tap a dot to see which comet it is.</p><p id="tools" hidden><button id="pass">Go to its closest pass</button> <button id="through">See it through a camera</button></p><p id="say" role="status"></p><p>Distances are to scale. Dots are not: at true size you could not see them. Dim dots may be badly off on this date.</p></div>
+</div>
+<section id="v2" role="tabpanel" aria-labelledby="t2" hidden>
+ <div class="stage"><canvas id="near" aria-label="3D path of comet MAPS near the Sun"></canvas><div class="over"><b id="date2"></b><span id="count2"></span></div><div class="zoom"><button data-z="2,1.35" aria-label="Zoom in">+</button><button data-z="2,.74" aria-label="Zoom out">−</button></div></div>
+ <div class="ctl"><button id="play1" aria-pressed="false">Play</button><input class="wide" type="range" id="time1" min="1132.6" max="1134.95" step=".005" value="1134.2" aria-label="Time"></div>
+ <div class="ctl" id="stand"><span>Look from</span><button data-c="">The side</button><button data-c="GOES-19">GOES-19</button><button data-c="SOHO">SOHO</button><button data-c="STEREO-A">STEREO-A</button></div>
+ <div class="ctl"><button class="key" id="n0" aria-pressed="true" style="--c:#3b9cc6"><i class="dash" style="border-top-style:solid"></i>Published orbit</button><button class="key" id="n1" aria-pressed="true" style="--c:#e2532f"><i></i>Measured by two cameras</button><button class="key" id="n2" aria-pressed="true" style="--c:#c65aa4"><i class="dash"></i>Assumed from the family</button></div>
+ <div class="info"><p>Comet MAPS (C/2026 A1), April 2 to 4, 2026. The blue path comes from telescopes on the ground, before any of these cameras saw it. The orange dots use no orbit at all, only where GOES-19 and STEREO-A saw it at the same moment. The pink path is what you get from one camera if you only assume “it is a normal Kreutz comet” and fit its arrival time. The Sun is drawn to scale.</p></div>
+</section>
+</main>
+<!--RESULTS--><section class="band"><div><h2>How well do the places hold up?</h2><p>The pass marks were written before anything was compared. The numbers come from this page’s own code, checked against fresh answers from NASA’s Horizons service, a second star catalogue, and the pictures themselves.</p>
+<table><tr><th>What</th><th>Checked</th><th>Worst miss</th><th>Result</th></tr>
+<tr><td>Planets</td><td>320 random times</td><td>31,000 km, for Uranus</td><td class="yes">Pass</td></tr>
+<tr><td>Spacecraft</td><td>Every day each one is drawn (30,530 places), and 200 random times</td><td>10,300 km for SOHO, over three days in February 1999. Otherwise under 3,000</td><td class="yes">Pass</td></tr>
+<tr><td>Comets, against the NASA orbit each uses</td><td>1,671 places, 275 comets</td><td>150,000 km, 0.001 of the Earth–Sun distance</td><td class="yes">Pass</td></tr>
+<tr><td>Asteroids</td><td>864 places, and 4,032 more by the reviewer, all 72 asteroids</td><td>7,800 km, for 2000 BD19</td><td class="yes">Pass</td></tr>
+<tr><td>Asteroids passing close to Earth</td><td>All 23 passes within 0.05 AU on NASA’s list, 1980 to 2040</td><td>5,300 km, for Ryugu in 2033, 7 million km away</td><td class="yes">Pass</td></tr>
+<tr><td>Directions from the cameras</td><td>200</td><td>12 arcseconds, a fifth of a SOHO picture dot</td><td class="yes">Pass</td></tr>
+<tr><td>Stars</td><td>298 stars, in 1980, 2000 and 2040</td><td>23 arcseconds, for Alpha Centauri</td><td class="yes">Pass</td></tr>
+<tr><td>Stars on the real pictures</td><td>394 pictures, about 12,600 star marks</td><td>Typical 0.2 of a picture dot</td><td class="no">306 pictures pass. The other 88 say why under the picture</td></tr>
+<tr><td>Comet heads on the real pictures</td><td>30 pictures of known comets</td><td>By eye, every mark sits on the head wherever the head can be seen. For one, only the tail shows past the blocking disc</td><td class="no">Partly. A blind search landed within 4 dots on the clear ones, was pulled down the tail on over-bright ones, and lost a few</td></tr>
+</table>
+<p style="margin-top:12px">We also broke things on purpose: a clock one hour wrong, the wrong spacecraft, a mirrored picture, another comet’s orbit and more. Each was caught, with one limit: Jupiter and the planets beyond move so little in an hour that a one-hour clock error would not show there. The first full run failed three marks. Two spacecraft were off on a few days and comet directions were too coarse. Then an independent reviewer, with its own code, found spacecraft drawn wrong in their first days after launch, comets using an orbit that was not the nearest one, and broken pieces drawn before they existed. Those were fixed and tested again on new random dates. Its second look found the places right, plus three broken pieces shown too early, now fixed, and speeds off near Jupiter, now within 2%. A third look found no wrong place that this page doesn’t mention. The asteroids came later and got their own review: every place it tried held up, but some closest-pass dates in the text named the wrong pass, now fixed.</p></div></section>
+
+<section class="band dark"><div class="two"><div><h2>What is in it</h2><ul><li>Every comet on NASA JPL’s list that comes within 60 AU of the Sun between 1980 and 2040: 3,694 of them, plus the interstellar visitor ’Oumuamua.</li><li>The planets’ pulls on each comet, taken from NASA’s own calculations. In between, the page moves things along orbits that stay within about 0.001 AU of NASA’s.</li><li>72 known asteroids, off until you switch them on: the brightest ones, well-tracked ones that pass very close to the Sun, most of those a spacecraft has visited, and a few famous ones like Apophis. The page has only these, out of more than a million known.</li><li>What five sun-watching cameras should see on any date they were working.</li><li>394 real pictures: 376 from SOHO, about one a month from 1996 to 2026 plus some known comet passes, and 18 of comet MAPS from GOES-19 and STEREO-A, April 2 to 4, 2026.</li><li>Stars that drift with the years, as real stars do.</li></ul></div>
+<div><h2>What can still be off</h2><ul><li>A match with NASA shows the sums are right. It does not prove a poorly watched comet was really there.</li><li>Dim dots are comets on old or brief sightings, far from their date. They can be badly off. Tap one to see how sure its orbit is.</li><li>For a few comets that Jupiter pulled hard, the “closest to the Sun” date shown can be a different pass from the nearest one. In a test it was 9 of 5,078 dates. The dot is still in the right place.</li><li>Almost every comet SOHO found was watched too briefly to measure the shape of its path, so a standard one is assumed.</li><li>The page uses more than one NASA orbit for 153 comets, and picks the one set nearest your date, so the dot can jump when it switches. NASA’s own two orbits for comet 252P are up to 0.15 AU apart.</li><li>Broken-off pieces appear only from the day they were first told apart.</li><li>Spacecraft appear days to months after launch, and are left out where NASA’s own path for them jumps: SOHO for five days in August 1998, STEREO-B from August 2016. NASA’s paths for SOHO, STEREO-A and SWFO-L1 end in early 2027, so they vanish then.</li><li>Small sungrazers stop at their closest pass. Four that fell apart stop there too: LINEAR (C/1999 S4), Elenin, ISON and MAPS. Others that broke up, like ATLAS (C/2019 Y4), keep going as if whole.</li><li>Asteroid places come from NASA’s one current orbit for each. After a close pass by Earth the later path is less sure, most of all for 2024 YR4 after December 2032.</li><li>GOES-19 after January 24, 2027 is our own estimate. NASA lists no places for it yet.</li><li>Most small comets SOHO has found since about 2010 have no published orbit, so they are not here.</li><li>This page does not find new comets.</li></ul></div>
+<p class="src">Orbits and spacecraft places: NASA JPL small-body list and Horizons, read December 25, 2026. Pictures: ESA/NASA SOHO LASCO, NOAA GOES-19 CCOR-1, NASA STEREO-A COR2, with the steady glow taken out. Stars: HYG database (Hipparcos, Yale and Gliese lists), by David Nash, CC BY-SA 4.0. Second star list for the check: Yale Bright Star Catalogue.</p></div></section>
+<!--/RESULTS-->
+<script src="orbit.js"></script><script src="model.js"></script><script src="app.js"></script>
+</body></html>
