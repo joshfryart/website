@@ -114,36 +114,116 @@ function layer(S, f, p) {
 
 /* ---- the person's own files ---- */
 async function gunzip(buf) { return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
-function fits(buf) {
-  const u = new Uint8Array(buf), h = {};
-  let p = 0, end = false;
-  while (!end && p + 80 <= u.length) {
-    for (let i = 0; i < 36 && p + 80 <= u.length; i++, p += 80) {
-      const c = String.fromCharCode(...u.subarray(p, p + 80)), key = c.slice(0, 8).trim();
-      if (key === 'END') end = true;
-      else if (!end && c[8] === '=') { const m = c.slice(10).match(/^\s*'((?:[^']|'')*)'|^\s*([^/]*)/); h[key] = (m[1] ?? m[2] ?? '').trim(); }
+/* A FITS file is a row of blocks, each with its own header. Many put an empty one first and the picture after it, often
+   compressed. This opens the first block that holds a picture. */
+async function fits(buf) { // whatever goes wrong inside a broken file is told in plain words
+  try { return await firstPicture(buf); } catch (e) { throw e.constructor === Error ? e : Error('a FITS file that is damaged or cut short'); }
+}
+async function firstPicture(buf) {
+  const u = new Uint8Array(buf); let at = 0, top = null;
+  while (at + 80 <= u.length) {
+    const h = {}; let p = at, end = false;
+    while (!end && p + 80 <= u.length) {
+      for (let i = 0; i < 36 && p + 80 <= u.length; i++, p += 80) {
+        const c = String.fromCharCode(...u.subarray(p, p + 80)), key = c.slice(0, 8).trim();
+        if (key === 'END') end = true;
+        else if (!end && c[8] === '=') { const m = c.slice(10).match(/^\s*'((?:[^']|'')*)'|^\s*([^/]*)/); h[key] = (m[1] ?? m[2] ?? '').trim(); }
+      }
     }
+    if (!end) break;
+    if (!(+h.NAXIS >= 0 && +h.NAXIS < 1000)) break;
+    const ax = Array.from({length: +h.NAXIS}, (_, i) => +h['NAXIS' + (i + 1)]), packed = /^T/.test(h.ZIMAGE || '');
+    const size = ax.length ? Math.abs(+h.BITPIX) / 8 * (+h.GCOUNT || 1) * ((+h.PCOUNT || 0) + ax.reduce((a, b) => a * b, 1)) : 0, table = /TABLE/.test(h.XTENSION || '');
+    top ??= h; const H0 = {...top, ...h}; // the date is sometimes only in the first header
+    if (packed) return [await unpack(H0, h, buf, p)];
+    if (!table && ax.length >= 2 && ax[0] > 1 && ax[1] > 1) return [plain(H0, h, buf, p)];
+    at = p + Math.ceil(size / 2880) * 2880; if (!(at > p - 1)) break;
   }
-  p = Math.ceil(p / 2880) * 2880;
+  throw Error('not a FITS picture I can read');
+}
+function stampOf(h) {
+  const day = (h['DATE-OBS'] || '').replaceAll('/', '-'), tm = h['TIME-OBS'], iso = day.includes('T') ? day : day && tm ? day + 'T' + tm : '', ex = +h.EXPTIME;
+  return {t: iso ? Date.parse(iso.slice(0, 19) + 'Z') : NaN, ex: ex > 0 ? ex : 1};
+}
+function plain(H0, h, buf, p) {
   const W = +h.NAXIS1, H = +h.NAXIS2, bp = +h.BITPIX, size = Math.abs(bp) / 8;
-  if (!(W > 0 && H > 0) || W * H > 5e7 || p + W * H * size > buf.byteLength) throw Error('not a FITS picture I can read');
-  const d = new DataView(buf, p), z = +(h.BZERO ?? 0), s = +(h.BSCALE ?? 1), v = new Float32Array(W * H);
+  if (!Number.isInteger(W) || !Number.isInteger(H) || W * H > 5e7 || p + W * H * size > buf.byteLength) throw Error('not a FITS picture I can read');
+  const d = new DataView(buf, p), z = +(h.BZERO ?? 0), s = +(h.BSCALE ?? 1), v = new Float32Array(W * H), none = bp > 0 && h.BLANK !== undefined ? +h.BLANK : null;
   const get = {8: i => d.getUint8(i), 16: i => d.getInt16(i * 2), 32: i => d.getInt32(i * 4), '-32': i => d.getFloat32(i * 4), '-64': i => d.getFloat64(i * 8)}[bp];
   if (!get) throw Error('unknown FITS number type');
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) v[(H - 1 - y) * W + x] = get(y * W + x) * s + z; // FITS counts rows upward
-  const day = (h['DATE-OBS'] || '').replaceAll('/', '-'), tm = h['TIME-OBS'];
-  const iso = day.includes('T') ? day : day && tm ? day + 'T' + tm : '';
-  const t = iso ? Date.parse(iso.slice(0, 19) + 'Z') : NaN, ex = +h.EXPTIME;
-  return [{v, W, H, t, ex: ex > 0 ? ex : 1}];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = get(y * W + x); v[(H - 1 - y) * W + x] = q === none || !Number.isFinite(q) ? NaN : q * s + z; } // FITS counts rows upward
+  return {v, W, H, ...stampOf(H0)};
+}
+/* A compressed picture is a table: one row for each tile, pointing at that tile's bytes. */
+async function unpack(H0, h, buf, p) {
+  const W = +h.ZNAXIS1, H = +h.ZNAXIS2, bp = +h.ZBITPIX, how = (h.ZCMPTYPE || '').trim(), rows = +h.NAXIS2, wide = +h.NAXIS1;
+  if (!['RICE_1', 'RICE_ONE', 'GZIP_1', 'GZIP_2', 'NOCOMPRESS'].includes(how)) throw Error(`a compressed FITS file of a kind this page can't open (${how.replace(/\W/g, '').slice(0, 20)})`);
+  if (!(W > 1 && H > 1) || W * H > 5e7) throw Error('not a FITS picture I can read');
+  const TW = +(h.ZTILE1 ?? W), TH = +(h.ZTILE2 ?? 1), across = Math.ceil(W / TW), d = new DataView(buf), heap = p + (+h.THEAP || rows * wide), col = {};
+  const LEN = {L: 1, B: 1, I: 2, J: 4, K: 8, E: 4, D: 8, A: 1, P: 8, Q: 16, X: 1}; let off = 0;
+  for (let i = 1; i <= +h.TFIELDS; i++) { const m = (h['TFORM' + i] || '').match(/^(\d*)([A-Z])(?:([A-Z]))?/); if (!m) break; const n = m[1] === '' ? 1 : +m[1]; col[(h['TTYPE' + i] || '').trim()] = {off, kind: m[2], of: m[3], n}; off += n * LEN[m[2]]; }
+  if (![W, H, TW, TH].every(x => Number.isInteger(x) && x > 0) || rows !== across * Math.ceil(H / TH) || off !== wide || p + rows * wide + (+h.PCOUNT || 0) > buf.byteLength) throw Error('a FITS file that is damaged or cut short');
+  let filled = 0;
+  const bytes = (c, r) => { if (!c || !c.n) return null; const o = p + r * wide + c.off, far = c.kind === 'Q', n = far ? Number(d.getBigInt64(o)) : d.getInt32(o), a = far ? Number(d.getBigInt64(o + 8)) : d.getInt32(o + 4); return n > 0 ? {n, b: new Uint8Array(buf, heap + a, n * LEN[c.of])} : null; };
+  const one = (c, r, key, no) => c ? c.kind === 'D' ? d.getFloat64(p + r * wide + c.off) : c.kind === 'E' ? d.getFloat32(p + r * wide + c.off) : d.getInt32(p + r * wide + c.off) : h[key] !== undefined ? +h[key] : no;
+  const set = (k, no) => { for (let i = 1; h['ZNAME' + i]; i++) if (h['ZNAME' + i].trim() === k) return +h['ZVAL' + i]; return no; };
+  const block = set('BLOCKSIZE', 32), z = +(h.BZERO ?? 0), s = +(h.BSCALE ?? 1), v = new Float32Array(W * H).fill(NaN), dith = (h.ZQUANTIZ || '').trim(), seed = +(h.ZDITHER0 || 1), noise = /DITHER/.test(dith) ? dice() : null;
+  const floats = bp < 0, B = Math.abs(bp) / 8, none0 = h.ZBLANK ?? h.BLANK;
+  for (let r = 0; r < rows; r++) {
+    const x0 = (r % across) * TW, y0 = Math.floor(r / across) * TH, tw = Math.min(TW, W - x0), th = Math.min(TH, H - y0), n = tw * th; if (th <= 0) break;
+    let c = bytes(col.COMPRESSED_DATA, r), get, whole = false;
+    if (c) {
+      const scaled = floats && (col.ZSCALE || h.ZSCALE !== undefined), B1 = floats ? scaled ? 4 : B : how.startsWith('RICE') ? set('BYTEPIX', 4) : B;
+      if (how.startsWith('RICE')) { const a = rice(c.b, n, block, set('BYTEPIX', 4)); get = i => a[i]; }
+      else {
+        let b = how === 'NOCOMPRESS' ? c.b : new Uint8Array(await gunzip(c.b.slice().buffer)); if (how === 'GZIP_2') { const o = new Uint8Array(n * B1); for (let j = 0; j < B1; j++) for (let i = 0; i < n; i++) o[i * B1 + j] = b[j * n + i]; b = o; }
+        get = reader(b, floats && !scaled ? bp : B1 * 8); whole = floats && !scaled;
+      }
+    } else if ((c = bytes(col.GZIP_COMPRESSED_DATA, r))) { get = reader(new Uint8Array(await gunzip(c.b.slice().buffer)), bp); whole = floats; }
+    else if ((c = bytes(col.UNCOMPRESSED_DATA, r))) { get = reader(c.b, bp); whole = floats; }
+    else continue;
+    filled++;
+    const zs = one(col.ZSCALE, r, 'ZSCALE', 1), zz = one(col.ZZERO, r, 'ZZERO', 0), blank = col.ZBLANK ? one(col.ZBLANK, r) : none0 !== undefined ? +none0 : null;
+    let i0 = 0, k = 0; if (noise) { i0 = (r + seed - 1) % 10000; k = Math.floor(noise[i0] * 500); }
+    for (let i = 0; i < n; i++) {
+      const q = get(i); let x;
+      if (whole) x = Number.isFinite(q) ? q : NaN;
+      else if (q === blank) x = NaN;
+      else if (!floats) x = q * s + z;
+      else if (dith === 'SUBTRACTIVE_DITHER_2' && q === -2147483646) x = 0;
+      else x = (noise ? q - noise[k] + 0.5 : q) * zs + zz;
+      if (noise && !whole && ++k === 10000) { i0 = (i0 + 1) % 10000; k = Math.floor(noise[i0] * 500); }
+      v[(H - 1 - y0 - Math.floor(i / tw)) * W + x0 + i % tw] = x;
+    }
+  }
+  if (!filled) throw Error('a compressed FITS file with no picture in it');
+  return {v, W, H, ...stampOf(H0)};
+}
+function reader(b, bp) { const d = new DataView(b.buffer, b.byteOffset, b.byteLength); return {8: i => d.getUint8(i), 16: i => d.getInt16(i * 2), 32: i => d.getInt32(i * 4), '-32': i => d.getFloat32(i * 4), '-64': i => d.getFloat64(i * 8)}[bp]; }
+function dice() { const a = new Float32Array(10000); let s = 1; for (let i = 0; i < 10000; i++) { s = 16807 * s % 2147483647; a[i] = s / 2147483647; } return a; } // the fixed list of random numbers in the FITS standard
+function rice(b, n, block, B) { // Rice coding: small steps between neighbours in few bits
+  const [fs, max, bits] = {1: [3, 6, 8], 2: [4, 14, 16], 4: [5, 25, 32]}[B], out = new Int32Array(n); let at = B, acc = 0, have = 0;
+  const take = k => { let v = 0; while (k > 0) { if (!have) { if (at >= b.length) throw Error('a compressed FITS file that is cut short'); acc = b[at++]; have = 8; } const t = Math.min(k, have); v = v * 2 ** t + (acc >> have - t & (1 << t) - 1); have -= t; k -= t; } return v; };
+  const fold = x => B === 1 ? x & 255 : B === 2 ? x << 16 >> 16 : x | 0;
+  let last = 0; for (let i = 0; i < B; i++) last = (last << 8 | b[i]) | 0; last = fold(last);
+  for (let i = 0; i < n;) {
+    const e = Math.min(n, i + block), f = take(fs) - 1;
+    if (f < 0) { for (; i < e; i++) out[i] = last; continue; }
+    for (; i < e; i++) {
+      let q; if (f === max) q = take(bits); else { q = 0; while (!take(1)) q++; q = q * 2 ** f + take(f); }
+      last = fold(last + (q % 2 ? -(q + 1) / 2 : q / 2)); out[i] = last;
+    }
+  }
+  return out;
 }
 function shrink(r) { // longest side at most 1024, by averaging
   const n = Math.ceil(Math.max(r.W, r.H) / 1024);
   if (n < 2) return r;
   const W = Math.floor(r.W / n), H = Math.floor(r.H / n), v = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let t = 0;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) t += r.v[(y * n + j) * r.W + x * n + i];
-    v[y * W + x] = t / (n * n);
+    let t = 0, c = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = r.v[(y * n + j) * r.W + x * n + i]; if (q === q) { t += q; c++; } } // one empty pixel must not blank its neighbours
+    v[y * W + x] = c > n * n / 2 ? t / c : NaN;
   }
   return {...r, v, W, H, shrunk: n};
 }
@@ -153,11 +233,14 @@ function grey(d) {
   return {v, W: d.width, H: d.height, t: NaN, ex: 1};
 }
 async function readFile(file) {
+  try { return await openFile(file); } catch (e) { throw e.constructor === Error && e.message ? e : Error('damaged, cut short or not a picture'); }
+}
+async function openFile(file) {
   const name = file.name.toLowerCase();
   let buf = await file.arrayBuffer();
   const m = new Uint8Array(buf, 0, Math.min(6, buf.byteLength));
   if (m[0] === 0x1f && m[1] === 0x8b) buf = await gunzip(buf);
-  if (String.fromCharCode(...new Uint8Array(buf, 0, 6)) === 'SIMPLE') return fits(buf);
+  if (String.fromCharCode(...new Uint8Array(buf, 0, Math.min(6, buf.byteLength))) === 'SIMPLE') return fits(buf);
   if (name.endsWith('.gif') && self.ImageDecoder) {
     const dec = new ImageDecoder({data: buf, type: 'image/gif'}); await dec.tracks.ready;
     const out = [], n = Math.min(60, dec.tracks.selectedTrack.frameCount);
@@ -170,20 +253,38 @@ async function readFile(file) {
   return [grey(await pixels(buf, file.type || 'image/png'))];
 }
 const median = a => { const s = a.sort(); return s[s.length >> 1]; };
+/* Some files hold pictures with the sky already taken out: about half the pixels are zero or below. Those are real values,
+   not holes. Exact zeros still count as holes when they only come in solid patches, as on SOHO files. */
+function dark(ok, W, H) {
+  let n = 0, low = 0;
+  for (const r of ok) for (let i = W + 1; i < W * (H - 1) - 1; i += 37) {
+    const x = r.v[i]; if (x !== x) continue;
+    if (x > 0) { n++; continue; }
+    if (x === 0) { let all = true; for (let b = -W; b <= W; b += W) for (let a = -1; a <= 1; a++) { const q = r.v[i + b + a]; if (q !== 0 && q === q) all = false; } if (all) continue; }
+    n++; low++;
+  }
+  return low > 0.01 * n;
+}
+function lift(ok, N) { // put such pictures on an even, positive scale: the middle value at 1, one usual step at 0.02
+  const mid = r => { const s = []; for (let i = 0; i < N; i += 37) if (r.v[i] === r.v[i]) s.push(r.v[i]); const a = Float64Array.from(s).sort(), md = a[a.length >> 1] || 0; return [md, median(Float64Array.from(a, x => Math.abs(x - md))) || 0, a.length ? Math.max(Math.abs(a[0]), Math.abs(a[a.length - 1])) : 0]; };
+  const M = ok.map(mid), even = M.every(([m, s]) => m > 0.5 * s && m > 0), sd = M.map(([m, s, top]) => (s || top / 100 || 1) / (even ? m : 1)), step = [...sd].sort((a, b) => a - b)[sd.length >> 1];
+  ok.forEach((r, k) => { const [m] = M[k], by = even ? m : 1; for (let i = 0; i < N; i++) if (r.v[i] === r.v[i]) r.v[i] = Math.max(0.02, 1 + 0.02 * (r.v[i] - m) / by / step); });
+}
 async function importFiles(m) {
-  const fr = [], bad = [];
+  const fr = [], bad = []; let why = '';
   for (const [i, f] of m.files.entries()) {
-    try { fr.push(...(await readFile(f)).map(shrink)); } catch { bad.push(f.name); }
+    try { fr.push(...(await readFile(f)).map(shrink)); } catch (e) { bad.push(f.name); why ||= String(e?.message || e); }
     postMessage({type: 'reading', id: m.id, done: i + 1, total: m.files.length});
   }
-  if (!fr.length) throw Error('I could not read a picture in those files');
+  if (!fr.length) throw Error('I could not read a picture in those files' + (/FITS|compressed/.test(why) ? ': ' + why : ''));
   const {W, H} = fr[0], ok = fr.filter(r => r.W === W && r.H === H), N = W * H;
   if (ok.every(r => r.t === r.t)) ok.sort((a, b) => a.t - b.t);
   const n = ok.length;
-  for (const r of ok) { // even out exposure and overall brightness
-    const s = []; for (let i = 0; i < N; i += 37) if (r.v[i] > 1e-6) s.push(r.v[i]);
+  if (dark(ok, W, H)) lift(ok, N);
+  else for (const r of ok) { // even out exposure and overall brightness
+    const s = []; for (let i = 0; i < N; i += 37) if (r.v[i] > 0) s.push(r.v[i]);
     const md = median(Float32Array.from(s)) || 1;
-    for (let i = 0; i < N; i++) r.v[i] = r.v[i] > 1e-6 ? r.v[i] / md : NaN;
+    for (let i = 0; i < N; i++) r.v[i] = r.v[i] > 0 ? r.v[i] / md : NaN;
   }
   const bg = new Float32Array(N), pick = ok.filter((_, i) => n <= 25 || i % Math.ceil(n / 25) === 0), t = new Float32Array(pick.length);
   for (let i = 0; i < N; i++) {
@@ -200,7 +301,7 @@ async function importFiles(m) {
     return Math.min(255, Math.max(1, Math.round(128 + B * Math.asinh(z / A))));
   }));
   sets.set(m.id, {W, H, k, bg, res});
-  postMessage({type: 'imported', id: m.id, W, H, n, times: ok.map(r => r.t === r.t ? r.t : null), skipped: bad.length + fr.length - n, shrunk: ok[0].shrunk || 1, range: range(bg)});
+  postMessage({type: 'imported', id: m.id, W, H, n, times: ok.map(r => r.t === r.t ? r.t : null), skipped: bad.length + fr.length - n, why, shrunk: ok[0].shrunk || 1, range: range(bg)});
 }
 function range(bg) { const s = []; for (let i = 0; i < bg.length; i += 53) if (bg[i]) s.push(bg[i]); const a = Float32Array.from(s).sort(); return [a[a.length * 0.02 | 0], a[a.length * 0.985 | 0]]; }
 
@@ -211,7 +312,11 @@ function range(bg) { const s = []; for (let i = 0; i < bg.length; i += 53) if (b
    at that moment, and not where it would be at other moments. */
 // One unit is one pixel of a full 1024 picture. A cut-out from a bigger picture brings its own.
 const unit = S => S.unit || S.W / 1024;
-const FAST = [0.10, 0.42], STEP = 0.008; // speeds in quarter-size pixels a minute: 24 to 101 pixels an hour
+/* Speeds it looks for, in shrunk pixels a minute. The default is what SOHO C2 was set up on: 24 to 101 pixels an hour on a
+   1024 picture. A camera can bring its own range in pixels an hour, S.fast, so a picture shrunk more is still
+   searched for the same real speeds. A slower range gets a finer grid, so it has as many steps. */
+const FAST = [0.10, 0.42], STEP = 0.008;
+const grids = S => S.G ??= (() => { const q = S.Z[0].q, [lo, hi] = S.fast ? S.fast.map(x => x / 60 / q) : FAST, d = S.fast ? STEP * hi / FAST[1] : STEP; return {hi, d, VF: speeds(lo, hi, d), VL: speeds(lo, hi, 2 * d), VS: speeds(0, lo - 1e-6, d)}; })();
 function median3(v, W, H) {
   const o = v.slice();
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -300,12 +405,12 @@ function streak(S, f, c) {
   best.f = f; return best.also.length ? null : best; // seen again in the same place, so it is glow or a slow tail
 }
 // Best paths through the circle at time m[f], or at any time when f is null
-function paths(Z, m, c, f, vs, order, fine) {
+function paths(Z, m, c, f, vs, order, fine, G) {
   const {w, h, q} = Z[0], n = Z.length, t0 = m.reduce((a, b) => a + b, 0) / n, cx = c.x / q, cy = c.y / q, r = evenR(c) / q, R = Math.max(1.5, (c.r + (c.line || 0)) / q), hold = c.p ? (i, j) => inside(c, (i + 0.5) * q - 0.5, (j + 0.5) * q - 0.5, 3 * (Z[0].u || Z[0].w * q / 1024)) : (i, j) => Math.hypot(i + 0.5 - cx, j + 0.5 - cy) <= R;
   const spots = []; for (let j = Math.ceil(cy - R - 1.5); j <= cy + R + 1; j++) for (let i = Math.ceil(cx - R - 1.5); i <= cx + R + 1; i++) if (hold(i, j)) spots.push([i, j]);
   if (fine && Z[0].u && spots.length > 3000) { let k = 0; for (const s of spots) if ((s[0] + s[1]) % 2 === 0) spots[k++] = s; spots.length = k; } // every second one, since the tuning below looks one step around
   // a path must run along a long thin shape, so skip directions across it, and don't start from every frame
-  const long = f === null && slim(c), gapT = n > 1 ? (m[n - 1] - m[0]) / (n - 1) : 1, skip = long ? Math.max(1, Math.floor(0.35 * R / 0.42 / gapT)) : 1;
+  const long = f === null && slim(c), gapT = n > 1 ? (m[n - 1] - m[0]) / (n - 1) : 1, skip = long ? Math.max(1, Math.floor(0.35 * R / G.hi / gapT)) : 1;
   if (long) { let a = 0, b = 0, d = 0; for (const [x, y] of c.p) { const u = x - c.x, v = y - c.y; a += u * u; b += v * v; d += u * v; } const th = Math.atan2(2 * d, a - b) / 2, X = Math.cos(th), Y = Math.sin(th); vs = vs.filter(([x, y]) => Math.abs(x * X + y * Y) >= 0.75 * Math.hypot(x, y)); }
   const refs = skip > 1 ? m.filter((_, i) => i % skip === 0 || i === n - 1) : f === null ? m.flatMap((t, i) => i && r < 5 ? [(t + m[i - 1]) / 2, t] : [t]) : [m[f]];
   const PW = 3 * w, stamp = new Int32Array(PW * 3 * h).fill(-1), best = new Float32Array(PW * 3 * h).fill(-99), who = new Int32Array(PW * 3 * h), ox = new Int32Array(n), oy = new Int32Array(n), z = order.map(i => Z[i].z);
@@ -333,7 +438,7 @@ function paths(Z, m, c, f, vs, order, fine) {
   let top = apart({*[Symbol.iterator]() { for (const P of list) { const [vx, vy] = vs[who[P]]; yield {x: P % PW - w, y: (P / PW | 0) - h, vx, vy, sum: best[P]}; } }}, fine || f === null ? 40 : 12);
   if (fine) { // the first pass used a loose grid of speeds; tune the best ones
     const sum = (x0, y0, vx, vy) => { let s = 0, t = -9, c = 0; for (let k = 0; k < n; k++) { const x = x0 + Math.round(vx * (m[k] - t0)), y = y0 + Math.round(vy * (m[k] - t0)); if (x < 0 || y < 0 || x >= w || y >= h) continue; const u = z[k][y * w + x]; c++; s += u; if (u > t) t = u; } return c < Math.min(5, n) ? -99 : (s - t) / Math.sqrt(c - 1); };
-    for (const p of top) { const o = {...p}; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const vx = o.vx + a * STEP, vy = o.vy + b * STEP, q = sum(o.x + i, o.y + j, vx, vy); if (q > p.sum) Object.assign(p, {x: o.x + i, y: o.y + j, vx, vy, sum: q}); } }
+    for (const p of top) { const o = {...p}; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const vx = o.vx + a * G.d, vy = o.vy + b * G.d, q = sum(o.x + i, o.y + j, vx, vy); if (q > p.sum) Object.assign(p, {x: o.x + i, y: o.y + j, vx, vy, sum: q}); } }
     top = apart(top.sort((a, b) => b.sum - a.sum), 40);
   }
   if (f === null) top = top.filter(p => follows(c, m.map(t => [(p.x + p.vx * (t - t0) + 0.5) * q - 0.5, (p.y + p.vy * (t - t0) + 0.5) * q - 0.5]), w * q, h * q) >= 0.5);
@@ -351,7 +456,6 @@ function inOrder(z, w, h, m, x, y, vx, vy, t0) { // light at its own time slot, 
   return {score: mean(o) - mean(off), rest: (mean(o) * o.length - Math.max(...o)) / (o.length - 1) - mean(off), own, high: Math.max(1.5, off[off.length * 0.9 | 0])};
 }
 const speeds = (lo, hi, d) => { const a = [], n = Math.round(hi / d); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const s = Math.hypot(i, j) * d; if (s >= lo && s <= hi) a.push([i * d, j * d]); } return a; };
-const VF = speeds(...FAST, STEP), VL = speeds(...FAST, 2 * STEP), VS = speeds(0, FAST[0] - 1e-6, STEP);
 /* On the GOES-19 camera nearly every shape holds a star, so stars are taken out before looking for movers. All stars
    drift together. The drift that lines them up best is found from the frames themselves, then each frame loses the
    middle value of its neighbours moved along that drift. */
@@ -381,9 +485,9 @@ function movers(S, m) { if (!S.star) return S.Z; if (!S.Y) { const q = S.Z[0].q,
 function judge(S, times, c, f, order) {
   const n = S.res.length, m = times.map(t => (t - times[0]) / 6e4); order ??= m.map((_, i) => i);
   S.Z ??= []; for (let i = 0; i < n; i++) S.Z[i] ??= clean(S, i);
-  const q = S.Z[0].q, big = evenR(c) / q > (f === null ? 5 : 10), fast = paths(movers(S, m), m, c, f, big ? VL : VF, order, big), slow = paths(S.Z, m, c, f, VS, order);
+  const q = S.Z[0].q, G = grids(S), big = evenR(c) / q > (f === null ? 5 : 10), fast = paths(movers(S, m), m, c, f, big ? G.VL : G.VF, order, big, G), slow = paths(S.Z, m, c, f, G.VS, order, false, G);
   const peak = S.res.map((e, k) => { let t = 0; const R = Math.max(3, c.r + (c.line || 0)); for (let y = Math.max(0, Math.ceil(c.y - R)); y <= Math.min(S.H - 1, c.y + R); y++) for (let x = Math.max(0, Math.ceil(c.x - R)); x <= Math.min(S.W - 1, c.x + R); x++) if (c.p ? inside(c, x, y) : Math.hypot(x - c.x, y - c.y) <= R) { const u = e[y * S.W + x]; if (u) t = Math.max(t, LUT[u]); } return t; });
-  const out = p => p && {sum: p.sum, score: p.score, rest: p.rest, speed: Math.hypot(p.vx, p.vy) * q * 60, own: p.own, high: p.high, vx: p.vx * q * 60, vy: p.vy * q * 60, path: m.map(t => [(p.x + p.vx * (t - p.t0) + 0.5) * q - 0.5, (p.y + p.vy * (t - p.t0) + 0.5) * q - 0.5])};
+  const out = p => p && {sum: p.sum, score: p.score, rest: p.rest, speed: Math.hypot(p.vx, p.vy) * q * 60, own: p.own, high: S.fast ? Math.min(p.high, 5.99) : p.high, /* light is cut off at 6, so on slow cameras a frame at the cut-off counts as seen; SOHO keeps the rule it was measured with */ vx: p.vx * q * 60, vy: p.vy * q * 60, path: m.map(t => [(p.x + p.vx * (t - p.t0) + 0.5) * q - 0.5, (p.y + p.vy * (t - p.t0) + 0.5) * q - 0.5])};
   fast.sort((a, b) => b.score - a.score);
   // 1 is straight out from the Sun, -1 straight in. Gas leaving the Sun goes straight out and would pass for a comet
   const away = p => { if (!S.mid) return 0; const t = m[f ?? n >> 1] - p.t0, u = (p.x + p.vx * t + 0.5) * q - S.mid[0], v = (p.y + p.vy * t + 0.5) * q - S.mid[1]; return (p.vx * u + p.vy * v) / (Math.hypot(p.vx, p.vy) * Math.hypot(u, v) + 1e-9); };
@@ -413,7 +517,7 @@ function findStreak(S, c, f, at) { S.R ??= []; const one = streak(S, at, c); if 
 // Long sets are tested on up to 40 frames around the one shown
 function ask(m) {
   const S = sets.get(m.id), n = S.res.length, a = Math.max(0, Math.min(n - 40, m.at - 20)), b = Math.min(n, a + 40);
-  S.mid = m.mid; S.disc = m.disc; S.unit = m.unit; S.star = m.star; S.Z ??= [];
+  S.mid = m.mid; S.disc = m.disc; S.unit = m.unit; S.star = m.star; if (String(S.fast) !== String(m.fast)) { S.fast = m.fast; S.G = null; } S.Z ??= [];
   for (let i = a; i < b; i++) { S.Z[i] ??= clean(S, i); postMessage({type: 'judging', id: m.id, tag: m.tag, done: i - a + 1, total: b - a}); }
   const T = {...S, R: null, Y: S.from === a ? S.Y : null, res: S.res.slice(a, b), Z: S.Z.slice(a, b)}, f = m.f === null ? null : m.f - a, r = judge(T, m.times.slice(a, b), m.c, f);
   S.Y = T.Y; S.from = a; // stars are only taken out once for the same frames
