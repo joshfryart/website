@@ -590,9 +590,9 @@ let chain = Promise.resolve();
 onmessage = ({data: m}) => { chain = chain.then(() => handle(m)).catch(e => postMessage({type: 'failed', id: m.id, f: m.f, key: m.key, was: m.type, text: String(e?.message || e)})); };
 async function handle(m) {
   if (m.type === 'bg') {
-    const d = await pixels(m.bytes, 'image/png'), N = d.width * d.height, bg = new Float32Array(N);
-    for (let i = 0; i < N; i++) bg[i] = (d.data[4 * i] * 256 + d.data[4 * i + 1]) / 65535 * m.mx;
-    sets.set(m.id, {W: d.width, H: d.height, k: m.k, bg, res: []});
+    const d = await pixels(m.bytes, m.mime || 'image/png'), [x0, y0, W, H] = m.cut || [0, 0, d.width, d.height], N = W * H, bg = new Float32Array(N); // a close-up takes its piece of the whole sky
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const q = 4 * ((y + y0) * d.width + x + x0); bg[i] = (d.data[q] * 256 + d.data[q + 1]) / 65535 * m.mx; }
+    sets.set(m.id, {W, H, k: m.k, bg, res: []});
     postMessage({type: 'ready', id: m.id, range: range(bg)});
   } else if (m.type === 'frame') {
     const d = await pixels(m.bytes, 'image/webp'), e = new Uint8Array(d.width * d.height);

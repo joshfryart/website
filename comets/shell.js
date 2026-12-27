@@ -131,7 +131,7 @@ function row(k) {
   const act = (name, small, o) => el('button', {onclick: () => { store.set('comet-tool-craft', k); add(o); }}, name, el('small', {textContent: small}));
   const d = el('details', {}, el('summary', {}, el('span', {}, el('b', {textContent: NAME[k] + (k === 'solar1' ? ', also called SWFO-L1' : '')}), el('small', {textContent: [many(c.sets.length, 'frame set'), c.pics && many(c.pics, 'picture') + ' in 3D'].filter(Boolean).join(', ')})), icon('m6 9 6 6 6-6')),
     el('div', {className: 'do'},
-      act('Play frames', `${many(c.sets.length, 'set')}, ${many(c.sets.reduce((a, s) => a + s.n, 0), 'frame')}. ${rest} with a comet or a track marked.`, {kind: 'frames', craft: k}),
+      act('Play frames', `${many(c.sets.length, 'set')}, ${many(c.sets.reduce((a, s) => a + s.n, 0), 'frame')}. ${rest} with a comet or a track marked.${c.more ? ' ' + c.more : ''}`, {kind: 'frames', craft: k}),
       act('Look for comets', `Draw around what moves and test it. ${many(fresh, 'day')} with nothing marked.`, {kind: 'look', craft: k}),
       act('See in 3D', `Through its camera, ${when(c.seen0 > c.from ? c.seen0 : c.from)} to ${(q => new Date(q) > new Date() ? 'today' : when(q))(c.seen1 < c.to ? c.seen1 : c.to)}. ` + (c.pics ? `${many(c.pics, 'real picture')}, ${c.poor} marked poor.` : 'Worked out from orbits, no real pictures.'), {kind: 'space', craft: k, code: c.look3})));
   d.addEventListener('toggle', () => { if (d.open) for (const o of $('crafts').children) if (o !== d) o.open = false; }); return d;

@@ -36,10 +36,12 @@ const CAM = {
   cor2: {unit: 1, fast: [12, 50.4], star: [2, 3, 8], drift: [2.5, 8], starAt: '5', comets: '9 to 40', below: 6, slowStart: true, miss: 'The test has not been measured on this camera, so it may miss real comets.', trust: 'Not measured on this camera. It uses limits set on other cameras, with background stars taken out first, so take its answers here as a hint only.'},
   other: {unit: 1, drift: [2, 20], starAt: '', comets: '', below: 0, miss: 'The test has not been measured on this camera, so it may miss real comets.', trust: 'Not measured on this camera. The limits were set on SOHO C2 pictures, so take its answers here as a hint only.'},
 };
-const cam = S => CAM[S.own ? 'other' : S.cam === 'cor2b' ? 'cor2' : S.cam || 'soho'], unit = S => S.own ? S.W / 1024 : cam(S).unit;
+// A close-up is cut out at full size but is a small picture, so it brings its own speeds. They are the same real ones as for the whole picture
+CAM.cut = {...CAM.soho, fast: [24, 100.8]};
+const cam = S => S.cut ? CAM.cut : CAM[S.own ? 'other' : S.cam === 'cor2b' ? 'cor2' : S.cam || 'soho'], unit = S => S.own ? S.W / 1024 : cam(S).unit;
 // The GOES-19 numbers were measured on 640 pixel pictures. Bigger ones are cleaned differently, so they don't get those numbers
-const tried = S => S.own || S.cam !== 'ccor1' || S.W === 640, missOf = S => tried(S) ? cam(S).miss : 'The test has not been measured on GOES-19 pictures of this size, so it may miss real comets.';
-const trustOf = S => tried(S) ? cam(S).trust : 'Not measured on GOES-19 pictures of this size. It uses the limits set on smaller GOES-19 pictures, with background stars taken out first, so take its answers here as a hint only.';
+const tried = S => S.own || S.cam !== 'ccor1' || S.W === 640, missOf = S => S.far ? 'The test has not been measured on these squeezed pictures, so it may miss real comets.' : tried(S) ? cam(S).miss : 'The test has not been measured on GOES-19 pictures of this size, so it may miss real comets.';
+const trustOf = S => S.far ? 'Not measured on these squeezed pictures. The limits were set on 52 known comets in cleaner SOHO pictures, so take its answers here as a hint only.' : tried(S) ? cam(S).trust : 'Not measured on GOES-19 pictures of this size. It uses the limits set on smaller GOES-19 pictures, with background stars taken out first, so take its answers here as a hint only.';
 const hunts = S => { const n = Math.max(S.W, S.H), q = n >= 700 ? 4 : n >= 350 ? 2 : 1, [a, b] = !S.own && cam(S).fast || [6 * q, 25.2 * q]; return `It looks for things that move ${Math.round(a)} to ${Math.round(b)} pixels an hour. It can miss a comet that is slower or faster than that.`; };
 const fresh = S => ({...TEST, star: cam(S).below || TEST.star});
 const KIND = {known: 'Known comet', star: 'Star', unexplained: 'Unexplained'}, kindOf = S => KIND[S.label] + (S.who ? ', ' + S.who : ''), scoreOf = S => S.score ? 'Score ' + S.score : 'No score given', low = t => t[0].toLowerCase() + t.slice(1);
@@ -202,13 +204,85 @@ async function load(id) {
     } catch (e) { if (t > 1) throw e; await new Promise(r => setTimeout(r, 800)); }
   };
   try {
+    if (S.far) { await farLoad(S, id, grab); return; }
     const bg = await grab(`${S.dir}/bg.png`, S.sizes[0]);
     S.worker.postMessage({type: 'bg', id, bytes: bg, mx: S.mx, k: S.k}, [bg]);
     let i = 0;
     const lane = async () => { while (i < S.n) { const f = i; i += 8; const sz = S.sizes.slice(f + 1, Math.min(f + 8, S.n) + 1), all = await grab(`${S.dir}/f${String(f).padStart(2, '0')}.webp`, sz.reduce((a, b) => a + b)); let at = 0; if (all.byteLength !== sz.reduce((a, b) => a + b)) throw Error('size'); sz.forEach((n, j) => { const b = all.slice(at, at += n); S.worker.postMessage({type: 'frame', id, f: f + j, bytes: b}, [b]); }); } };
     await Promise.all([lane(), lane(), lane()]);
-  } catch (e) { S.started = false; views.forEach(v => { if (v.set === id) { v.msg = 'Could not load this set. Close it and add it again.'; paintMsg(v); } }); }
+  } catch (e) { S.started = false; views.forEach(v => { if (v.set === id) { v.msg = S.far ? 'The photo store did not answer. Close this set and add it again.' : 'Could not load this set. Close it and add it again.'; paintMsg(v); } }); }
 }
+/* ---- pictures kept in the photo store, joshfryart/comet-photos ----
+   Two kinds of set are only fetched when asked for: NASA's known comets (kc-0082, and kc-0082-c for the close-up) and the
+   photos added each day (day-20261226-0, 6 hours to a set). Each one is a single file: a small sky picture, then the frames. */
+const STORE = 'https://joshfryart.github.io/comet-photos/', FARID = /^(kc-\d{4}(-c)?|day-\d{8}-\d)$/, MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const FOUND = {easy: 'Easy to see', seen: 'Can be seen', faint: 'Faint', off: 'Light beside the listed place', turned: 'Light on the opposite side', unsure: 'Unsure, empty sky was as bright', none: 'Not seen where listed', few: 'Too few frames to check'};
+const far = {known: null, days: null, rows: [], show: 'easy', find: '', most: 12, more: false, opening: ''}, sum = a => a.reduce((p, q) => p + q, 0);
+const pull = async p => { const r = await fetch(STORE + p, window.AbortSignal?.timeout ? {signal: AbortSignal.timeout(25000)} : {}); if (!r.ok) throw Error(r.status); return r; };
+const farRows = () => far.known ??= pull('known/index.json').then(r => r.json()).then(j => far.rows = j.rows.sort((a, b) => a[6] - b[6])).catch(e => { far.known = null; throw e; });
+const farDays = () => { // read again after 10 minutes, since new photos come in
+  const now = Math.floor(Date.now() / 6e5); if (far.days?.at === now) return far.days.got;
+  const got = pull('daily/index.json?' + now).then(r => r.json()).then(j => { for (const d of j.days) for (const b of d.blocks) {
+    const id = `day-${d.day}-${b.h}`, day = `${d.day.slice(0, 4)}-${d.day.slice(4, 6)}-${d.day.slice(6)}`, total = sum(b.sizes), hour = String(b.h * 6).padStart(2, '0'), old = sets.get(id);
+    if (old && (old.total === total || old.started)) continue;
+    sets.set(id, {name: `${MON[+day.slice(5, 7) - 1]} ${+day.slice(8)}, from ${hour}:00 UTC`, craft: 'soho', camera: 'SOHO C2', fresh: true, far: true, url: `daily/${d.day}-${b.h}.bin?${total}`, note: 'Not searched', n: b.t.length, W: 1024, H: 1024, mx: d.mx, k: d.k, sizes: b.sizes, total, got: 0, have: [], times: b.t.map(t => Date.parse(`${day}T${t.slice(0, 2)}:${t.slice(2)}:00Z`)), truth: [], mid: MID, disc: DISC});
+  } }).catch(e => { far.days = null; throw e; });
+  far.days = {at: now, got}; return got;
+};
+async function ensure(id) { // know enough about a set to open it
+  if (sets.has(id)) return;
+  if (id.startsWith('day-')) { await farDays(); if (!sets.has(id)) throw Error('gone'); return; }
+  const c = 'cmt' + id.slice(3, 7), b = await (await pull(`known/clips/${c}.bin`)).arrayBuffer(), n = new DataView(b).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  const [x, y, w, h] = m.box, one = {name: c, craft: 'soho', camera: 'SOHO C2', far: true, note: `Already reported. ${FOUND[m.label] || ''}`, n: m.n, mx: m.mx, k: m.k, got: 0, times: m.t.map(t => Date.parse(t + 'Z')), disc: DISC}, whole = sum(m.fsizes);
+  sets.set('kc-' + c.slice(3), {...one, have: [], url: `known/full/${c}.bin?${whole}`, W: 1024, H: 1024, sizes: m.fsizes, total: whole, truth: m.p, mid: MID, pair: `kc-${c.slice(3)}-c`});
+  sets.set(`kc-${c.slice(3)}-c`, {...one, have: [], name: c + ' close-up', cut: m.box, url: `known/clips/${c}.bin`, skip: 4 + n, W: w, H: h, sizes: [m.fsizes[0], ...m.sizes], sky: `known/full/${c}.bin?${whole}`, total: whole + 4 + n + sum(m.sizes), truth: m.p.map(p => p && [p[0] - x, p[1] - y]), mid: [MID[0] - x, MID[1] - y], pair: 'kc-' + c.slice(3)});
+}
+const farIds = d => [...new Set((Array.isArray(d?.views) ? d.views : []).map(v => v?.set))].filter(id => FARID.test(id) && !sets.has(id));
+const fetchFar = d => Promise.allSettled(farIds(d).map(ensure));
+async function farLoad(S, id, grab) {
+  const own = sum(S.sizes.slice(1)), [sky, all] = await Promise.all(S.sky ? [grab(STORE + S.sky, S.total - own - S.skip), grab(STORE + S.url, own + S.skip)] : [null, grab(STORE + S.url, S.total)]);
+  if (all.byteLength !== (S.sky ? S.skip + own : S.total)) throw Error('size'); // the store changed in between
+  const bg = (sky || all).slice(0, S.sizes[0]); let at = S.sky ? S.skip : S.sizes[0];
+  S.worker.postMessage({type: 'bg', id, bytes: bg, mx: S.mx, k: S.k, mime: 'image/webp', cut: S.cut}, [bg]);
+  for (let f = 0; f < S.n; f++) { const b = all.slice(at, at += S.sizes[f + 1]); S.worker.postMessage({type: 'frame', id, f, bytes: b}, [b]); }
+}
+function letGo() { // a phone can't hold every comet that was opened: keep the last 3 that are closed
+  const idle = [...sets].filter(([id, S]) => S.far && S.ready && !views.some(v => v.set === id)).sort((a, b) => (b[1].used || 0) - (a[1].used || 0)).slice(3);
+  for (const [id, S] of idle) { S.worker.postMessage({type: 'drop', id}); S.worker.load--; Object.assign(S, {started: false, ready: false, got: 0, have: [], stars: null, finding: null}); for (const [k, l] of layers) if (k.startsWith(id + '|')) { layers.delete(k); layerBytes -= l.full.byteLength + l.half.byteLength; } }
+}
+async function openFar(id, say) {
+  if (far.opening) return; far.opening = id; say.textContent = 'Getting it';
+  try { await ensure(id); } catch (e) { far.opening = ''; say.textContent = e.message === 'gone' ? 'Those photos are no longer kept.' : 'The photo store did not answer. Try again in a moment.'; return; }
+  far.opening = ''; change(); sets.get(id).used = Date.now(); $('lib').close(); letGo(); pickSet(id);
+}
+async function swapFar(v) { // the same comet, looks and frame, in the other picture. Shapes and marks stay with the picture they were drawn on
+  const S = sets.get(v.set), i = views.indexOf(v); if (i < 0) return; saveWork(); change();
+  const n = newView(S.pair, v.look, {frame: v.frame, speed: v.speed, truth: v.truth}); takeSetup(n, v); n.look.disc = v.look.disc; sets.get(S.pair).used = S.used = Date.now();
+  views.splice(i, 1, n); picked = i; if (views.findIndex(o => o.set === n.set) === i) bringBack(n); letGo(); load(n.set); arrange();
+}
+function farLine(id, name, notes, shot) {
+  const n = views.filter(v => v.set === id || v.set === id + '-c').length, say = el('small', {className: 'mine', textContent: n ? `${n} open` : ''}); say.setAttribute('role', 'status');
+  const go = (t, k) => el('button', {textContent: t, ariaLabel: `${t} ${name}`, onclick: () => openFar(k, say)});
+  return el('div', {}, ...(shot ? [shot] : []), el('span', {}, el('b', {textContent: name}), ...notes.map(t => el('small', {textContent: t})), say), ...(shot ? [el('div', {className: 'two'}, go('Open', id), go('Close-up', id + '-c'))] : [go(n ? 'Add again' : 'Open', id)]));
+}
+function drawFar() {
+  const lost = again => [el('p', {textContent: 'The photo store did not answer.'}), el('button', {textContent: 'Try again', onclick: again})], here = () => $('lib').open;
+  if (!$('daypart').hidden) { if (!$('daylist').childNodes.length) $('daylist').replaceChildren(el('p', {textContent: 'Loading the list'}));
+    farDays().then(() => { const all = [...sets].filter(([, S]) => S.far && S.fresh).sort((a, b) => a[0] < b[0] ? 1 : -1), some = far.more ? all : all.slice(0, 4);
+      $('daylist').replaceChildren(...some.map(([id, S]) => farLine(id, S.name, [`${S.n} frames, ${(S.total / 1e6).toFixed(1)} MB`])), ...(all.length > some.length ? [el('button', {textContent: `Show all ${all.length}`, onclick: () => { far.more = true; drawFar(); }})] : [])); }).catch(() => here() && $('daylist').replaceChildren(...lost(drawFar))); }
+  if (!$('farpart').hidden) { if (!far.rows.length) $('farcount').textContent = 'Loading the list';
+    farRows().then(listFar).catch(() => { $('farcount').textContent = ''; $('farlist').replaceChildren(...lost(drawFar)); }); }
+}
+function listFar() {
+  const count = k => far.rows.filter(r => k === 'all' || r[4] === k).length, pick = $('farshow'), q = far.find.trim().toLowerCase().replace(/^cmt/, '');
+  pick.replaceChildren(...Object.entries({all: 'All', ...FOUND}).filter(([k]) => count(k)).map(([k, t]) => el('option', {value: k, textContent: `${t} (${count(k)})`}))); pick.value = far.show;
+  const hit = far.rows.filter(r => q ? r[0].endsWith(q.padStart(4, '0')) || q.length > 3 && r[1].startsWith(q) : far.show === 'all' || r[4] === far.show);
+  $('farcount').textContent = `${hit.length.toLocaleString('en')} of ${far.rows.length.toLocaleString('en')} comets` + (q ? ' match, any kind' : '');
+  $('farlist').replaceChildren(...hit.slice(0, far.most).map(([c, date, , n, k, , num]) => { const i = num % 100, s = el('i', {className: 'shot'}); s.setAttribute('aria-hidden', 'true'); s.style.backgroundImage = `url(${STORE}known/thumbs/${Math.floor(num / 100)}.webp)`; s.style.backgroundPosition = `${-48 * (i % 10)}px ${-48 * Math.floor(i / 10)}px`;
+    return farLine('kc-' + c.slice(3), c, [`${date}, ${n} frame${n === 1 ? '' : 's'}`, FOUND[k] || k], s); }), ...(hit.length > far.most ? [el('button', {textContent: 'Show more', onclick: () => { far.most += 24; listFar(); }})] : []));
+}
+$('farshow').onchange = e => { far.show = e.target.value; far.find = $('farfind').value = ''; far.most = 12; listFar(); };
+$('farfind').oninput = e => { far.find = e.target.value; far.most = 12; if (far.rows.length) listFar(); };
 function paintMsg(v) {
   const S = sets.get(v.set); if (!v.ui) return;
   v.ui.load.textContent = v.msg || (S.own || S.got >= S.total ? (v.stars.on && S.finding ? starText(S) : '') : `Loading ${(S.got / 1e6).toFixed(1)} of ${(S.total / 1e6).toFixed(1)} MB`);
@@ -637,7 +711,7 @@ function build(v) {
   ui.scrub.oninput = () => { choose(v); v.playing = false; playIcon(); const f = +ui.scrub.value; for (const o of scopeAll ? views.filter(o => o.set === v.set) : [v]) { o.playing = false; setFrame(o, f); } pump(); keep(); };
   ui.box = el('article', {className: 'tile', onclick: () => choose(v)}, ui.pic,
     el('div', {className: 'cap'}, el('b', {textContent: S.name}), ui.when), ui.keys, ui.scrub,
-    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
+    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), ...(S.pair ? [el('button', {className: 'swap', textContent: S.cut ? 'Whole picture' : 'Close-up', title: S.cut ? 'Swap to the whole picture' : 'Swap to the close-up, for faint ones', onclick: e => { e.stopPropagation(); swapFar(v); }})] : []), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
   touch(v); caption(v); paintMsg(v); return ui.box;
 }
 const clock = t => new Date(t).toISOString().slice(11, 16);
@@ -656,9 +730,9 @@ function drawKeys(v) { // what the rainbow colours mean in this picture; a tap s
 function tools() { document.body.classList.add('adj'); arrange(); }
 function reopen() { change(); const d = last; views = d.views.filter(v => sets.has(v.set)).map(({look, ...v}) => newView(v.set, look, {...v, base: {amt: 1, on: true, ...v.base}, over: (v.over || []).map(o => ({...o, look: {...BASE, ...o.look}})), lay: v.lay | 0, test: {...fresh(sets.get(v.set)), ...v.test}, finds: v.finds || [], stars: {on: false, amt: 0.6, ...v.stars}, frame: Math.min(v.frame | 0, sets.get(v.set).n - 1)})); picked = Math.min(Math.max(0, d.picked | 0), Math.max(0, views.length - 1)); scopeAll = d.scopeAll !== false; cols = d.cols | 0; views.forEach((v, i) => { if (views.findIndex(o => o.set === v.set) === i) bringBack(v); }); views.forEach(v => load(v.set)); arrange(); }
 function blank() {
-  const n = last?.views.filter(v => sets.has(v.set)).length;
+  const n = last?.views.filter(v => sets.has(v.set) || FARID.test(v.set)).length;
   return el('div', {className: 'empty'}, el('h2', {textContent: 'Nothing open'}), el('p', {textContent: 'Add a set, as many as you want. Each one gets its own tools.'}),
-    el('div', {className: 'chips'}, el('button', {className: 'main', textContent: 'Add a set', onclick: () => openLib()}), el('button', {textContent: 'Finder results', onclick: () => openLib('finder')}), ...(n ? [el('button', {textContent: `Reopen my last ${n}`, onclick: reopen})] : [])));
+    el('div', {className: 'chips'}, el('button', {className: 'main', textContent: 'Add a set', onclick: () => openLib()}), el('button', {textContent: 'Finder results', onclick: () => openLib('finder')}), ...(n ? [el('button', {textContent: `Reopen my last ${n}`, onclick: async () => { await fetchFar(last); reopen(); }})] : [])));
 }
 function arrange(typing) {
   if (!views.length) { document.body.classList.remove('adj'); solo = false; }
@@ -819,7 +893,7 @@ function panel() {
         const x = act('', () => peel(i), {className: 'mv', ariaLabel: `Remove layer ${i + 1}`, title: 'Remove'}); x.append(icon('close'));
         return el('div', {}, el('label', {className: 'tick'}, on), b, mv(1, 'up'), mv(-1, 'down'), x); }).reverse())] : []), row(plus),
       ...(many ? [...pile(v).map((a, i) => value('amt' + (i + 1), `${i + 1}. ${nameOf(a.look)}, strength`, 0, 1, 0.05, '%', () => a.own.amt, x => { const was = a.own.amt; a.own.amt = x; redo(); if (!was !== !x) { drawKeys(v); pump(); } }, {mul: 100})).reverse(), ...(v.lay ? [h3(`How layer ${num} mixes in`), chips(MODES, O.mode, k => { change(); O.mode = k; arrange(); })] : [])] : []),
-      h3(many ? `Look of layer ${num}` : 'Ready-made looks'), chips(Object.fromEntries([...Object.keys(PRESETS), ...spots].map(k => [k, k])), spot || now, tap), ...(spot ? [p(SPOT[spot].say)] : []), ...swap(), h3('Picture'), chips(SRC, L.src, k => set({src: k})),
+      h3(many ? `Look of layer ${num}` : 'Ready-made looks'), chips(Object.fromEntries([...Object.keys(PRESETS), ...spots].map(k => [k, k])), spot || now, tap), ...(S.far ? [p('These pictures are squeezed to load fast. That leaves square patches, which show as weak colour in the rainbow and strength looks. A patch with straight edges is not light from the sky. Squeezing can also hide a faint comet.')] : []), ...(spot ? [p(SPOT[spot].say)] : []), ...swap(), h3('Picture'), chips(SRC, L.src, k => set({src: k})),
       value('trail', 'Trail', 0, S.n, 1, 'frames', () => Math.min(L.trail, S.n), x => { L.trail = Math.round(x); redo(); pump(); }),
       value('zoom', 'Zoom', 1, 16, 0.1, 'x', () => v.zoom, x => v.zoomAt(x)),
       value('speed', 'Speed', 0.1, 20, 0.1, 'x, hours of sky a second', () => v.speed, x => { v.speed = x; speedBox(); keep(); }),
@@ -864,12 +938,12 @@ function drawLib() {
       ...(n ? [el('button', {textContent: 'Remove', ariaLabel: `Remove one ${S.name}`, onclick: () => { closeView(views.findLast(v => v.set === id)); drawLib(); }})] : []),
       el('button', {textContent: n ? 'Add again' : 'Open', ariaLabel: `${n ? 'Add again' : 'Open'} ${S.name}`, onclick: () => { change(); $('lib').close(); pickSet(id); }}));
   };
-  const all = [...sets].filter(([, S]) => S.n && (S.own || !craft || S.craft === craft)), found = all.filter(([, S]) => S.finder), fresh_ = all.filter(([, S]) => S.fresh);
-  $('craft').value = craft; $('freshpart').hidden = !fresh_.length; $('finpart').hidden = !found.length && !finderGone; $('listpart').hidden = !all.some(([, S]) => !S.finder && !S.fresh);
+  const all = [...sets].filter(([, S]) => S.n && (S.own || !craft || S.craft === craft)), found = all.filter(([, S]) => S.finder), fresh_ = all.filter(([, S]) => S.fresh && !S.far), soho = !craft || craft === 'soho';
+  $('craft').value = craft; $('freshpart').hidden = !fresh_.length; $('daypart').hidden = $('farpart').hidden = !soho; $('finpart').hidden = !found.length && !finderGone; $('listpart').hidden = !all.some(([, S]) => !S.finder && !S.fresh && !S.far);
   $('freshlist').replaceChildren(...fresh_.map(line));
   $('finlist').replaceChildren(...(found.length ? found.map(line) : [el('p', {textContent: finderGone ? 'The finder results did not load. Reload the page.' : 'Nothing yet. The finder has not written any tracks.'})]));
-  $('liblist').replaceChildren(...all.filter(([, S]) => !S.finder && !S.fresh).map(line));
-  $('wipe').disabled = !views.length;
+  $('liblist').replaceChildren(...all.filter(([, S]) => !S.finder && !S.fresh && !S.far).map(line));
+  $('wipe').disabled = !views.length; drawFar();
 }
 function openLib(at) { $('libmsg').textContent = ''; if (at === 'finder') craft = ''; $('libt').textContent = looking ? 'Pick pictures to check' : 'Pick a set'; drawLib(); $('lib').showModal(); if (at === 'finder') $('fint').scrollIntoView(); }
 $('add').onclick = () => openLib(); $('libx').onclick = () => $('lib').close();
@@ -946,7 +1020,7 @@ addEventListener('message', e => {
   else if (e.data.type === 'set' && sets.has(e.data.id)) { change(); if ($('lib').open) $('lib').close(); pickSet(e.data.id); }
 });
 function begin() {
-  if (!looking) $('finpart').after($('freshpart')); // fresh frames come first only when looking for comets
+  if (!looking) $('finpart').after($('freshpart'), $('daypart')); // fresh frames come first only when looking for comets
   if (views.length) { tell({type: 'ready'}); return; }
   const id = ASK.get('set'); if (id && sets.has(id)) pickSet(id); else openLib(); tell({type: 'ready'});
 }
@@ -966,11 +1040,13 @@ async function start(d) {
   moveOld();
   try { notes = JSON.parse(localStorage.getItem(NOTES)) || {}; } catch {}
   if (!last?.views?.length) last = null;
+  const carry = d?.v === 2 && d.views?.length ? d : ASK.get('resume') ? last : null; if (carry) await fetchFar(carry);
   // blank on every visit; only a refresh while the page is open carries the open sets over
   if (d?.v === 2 && d.views?.length) { const keepLast = last; last = mend(d); reopen(); past = []; last = keepLast; }
   else if (ASK.get('resume') && last && sameCraft(last)) { const keepLast = last; reopen(); past = []; last = keepLast; }
   arrange(); requestAnimationFrame(tick); begin();
   if (unkept) warnKeep();
+  const lost = carry ? farIds(carry).length : 0; if (lost) $('libmsg').textContent = `${lost} of your open sets did not load. The photo store did not answer. Reload the page to try again.`;
 }
 const go = d => start(d).catch(e => { $('stage').replaceChildren(el('p', {className: 'empty', textContent: 'The list of sets did not load. Reload the page. (' + e.message + ')'})); });
 if (window.claude?.hot?.ready) window.claude.hot.ready(go); else go(window.claude?.hot?.data);
