@@ -46,7 +46,7 @@ function space() {
     me.api.base.then(code => { me.base = code; if (now?.kind === 'space') go3(now); let n = 0; const look = () => { if (S3 !== me || me.ready) return; if (now?.kind !== 'space') { setTimeout(look, 300); return; }
       let lit = false; try { lit = me.api.seen(); } catch (e) { me.bad ||= e.message; } if (lit || ++n === 12) { me.ready = true; if (!lit) { now.note = '3D may be blank. Please send a picture of this line. ' + me.api.plain(); now.hold = Date.now() + 9e8; draw(); } waitLine(); } else setTimeout(look, 300); }; setTimeout(look, 60); }).catch(e => tell({type: 'oops', text: e.message}));
   };
-  if (window.openSpace) begin(); else { const s = el('script', {src: 'space/builtin.js'}); s.onload = begin; s.onerror = () => { s.remove(); tell({type: 'oops', text: 'The file builtin.js did not load'}); }; document.head.append(s); }
+  if (window.openSpace) begin(); else { const s = el('script', {src: 'space/builtin.js?v=20261227a'}); s.onload = begin; s.onerror = () => { s.remove(); tell({type: 'oops', text: 'The file builtin.js did not load'}); }; document.head.append(s); }
 }
 function go3(v) { if (!S3?.base) return; S3.shown = v; S3.api.viewer.openCode(v.code || S3.base); S3.was = ''; } // puts a view's own moment on the one viewer
 function tell3(v, m) { if (m.type === 'go') { v.code = m.hash; if (v === now) go3(v); } else if (m.type === 'wake') go3(v); else if (m.type === 'sleep' && S3?.base) { S3.api.rest(); if (S3.shown === v) v.code = S3.api.viewer.code(); S3.shown = null; } }
