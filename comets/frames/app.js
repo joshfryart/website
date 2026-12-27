@@ -150,7 +150,7 @@ window.claude?.hot?.snapshot?.(save);
 
 /* ---- workers: each set lives in one of them ---- */
 const pool = Array.from({length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))}, () => {
-  const w = new Worker('worker.js'); w.busy = 0; w.load = 0;
+  const w = new Worker('worker.js?v=20261227e'); w.busy = 0; w.load = 0;
   w.onmessage = e => heard(w, e.data);
   w.onerror = e => { for (const v of views) v.msg = 'The picture engine stopped: ' + (e.message || 'could not start'); views.forEach(paintMsg); };
   return w;
@@ -170,6 +170,8 @@ function heard(w, m) {
   else if (m.type === 'have') { S.have[m.f] = true; views.forEach(v => v.set === m.id && (v.dirty = true)); pump(); if (tab === 'Circle' && pickedView()?.set === m.id) showFind(); }
   else if (m.type === 'judging') { if (testing?.tag === m.tag) { testing.done = m.done; testing.total = m.total; showFind(); } }
   else if (m.type === 'judged') judged(m);
+  else if (m.type === 'adding') { if (adding?.tag === m.tag) { adding.done = m.done; showTest(); } }
+  else if (m.type === 'added') { if (adding?.tag === m.tag) { const a = adding; adding = null; a.v.added = {key: a.key, r: m.r}; showTest(); } }
   else if (m.type === 'starring' || m.type === 'stars') {
     if (!S) return;
     if (m.type === 'stars') { S.stars = m; S.finding = null; for (const v of views) if (v.set === m.id) v.dirty = true; } else S.finding = m;
@@ -186,6 +188,7 @@ function heard(w, m) {
     if (m.was === 'layer') { w.busy--; waiting.delete(m.key + '|' + m.f); pump(); }
     if (m.was === 'stars') { if (S) { S.stars = {v: null, text: m.text}; S.finding = null; for (const v of views) if (v.set === m.id) paintMsg(v); starNote?.(); } }
     else if (m.was === 'judge') { testing = null; findMsg = 'The test stopped: ' + m.text; showFind(); }
+    else if (m.was === 'addup') { const a = adding; adding = null; if (a) a.v.added = {key: a.key, bad: m.text}; showTest(); }
     else if (m.was === 'import') { sets.delete(m.id); $('libmsg').textContent = m.text + '.'; }
     else for (const v of views) if (v.set === m.id) { v.msg = 'A frame failed to load: ' + m.text; paintMsg(v); }
   }
@@ -517,7 +520,7 @@ function fit(v, S) {
   const line = c => { const m = k.reduce((a, f) => a + v.marks[f][c], 0) / k.length; let u = 0, w = 0; for (const f of k) { u += (t(f) - mt) * (v.marks[f][c] - m); w += (t(f) - mt) ** 2; } return [m, w ? u / w : 0]; };
   const [mx, vx] = line(0), [my, vy] = line(1), at = f => [mx + vx * (t(f) - mt), my + vy * (t(f) - mt)];
   const off = Math.max(...k.map(f => Math.hypot(at(f)[0] - v.marks[f][0], at(f)[1] - v.marks[f][1]))), speed = Math.hypot(vx, vy);
-  return {at, off, speed, n: k.length, still: speed < 1};
+  return {at, off, speed, n: k.length, still: speed < 1, k, x: mx, y: my, vx, vy, t0: mt};
 }
 function level(S, key, f, x, y, R) { // strongest value near a spot, in times the noise; null while not made yet
   const l = layers.get(key + f); if (!l) return null;
@@ -560,6 +563,58 @@ function showTest() {
     : `It shows in only ${best} frame${best === 1 ? '' : 's'} in a row. Your test asks for ${T.need}. NASA wants at least 5.`;
   box.append(el('p', {className: 'say', textContent: verdict}));
   box.append(chart(val, v), el('p', {textContent: `Strength in each frame, first to last. Above the dashed line is over ${T.limit} times the noise. Your marks sit within ${F.off.toFixed(1)} pixels of a straight line.${S.timed === false ? ' These files carry no times, so 12 minutes between frames is assumed.' : ''}`}));
+  if (!F.still) box.append(...addBox(v, S, F));
+}
+
+/* ---- add all the photos together along the marked line. The sums are in worker.js, the words are here ---- */
+let adding = null, addNo = 0;
+const h3 = t => el('h3', {textContent: t}), p = t => el('p', {textContent: t});
+const addKey = v => v.set + JSON.stringify(v.marks);
+function addAll(v, S, F) {
+  adding = {v, tag: ++addNo, key: addKey(v), done: 0};
+  S.worker.postMessage({type: 'addup', id: v.set, tag: adding.tag, times: S.times, mid: S.mid, disc: S.disc, marked: F.k, line: {x: F.x, y: F.y, vx: F.vx, vy: F.vy, t0: F.t0}}); showTest();
+}
+function addBox(v, S, F) {
+  const ready = S.have.filter(Boolean).length >= S.n, busy = adding && adding.key === addKey(v), got = v.added?.key === addKey(v) ? v.added : null, o = [h3('Add all photos together')];
+  if (!got || busy) o.push(p('Slides every photo along your line and adds them up. A faint thing that really moves this way gets brighter. Random specks do not.'),
+    el('button', {type: 'button', className: 'main', id: 'addup', textContent: !ready ? 'Photos still loading' : busy ? `Adding photo ${Math.min(S.n, adding.done + 1)} of ${S.n}` : adding ? 'Busy with another line' : 'Add all photos together', disabled: !ready || !!adding, onclick: () => addAll(v, S, F)}));
+  else if (got.bad) o.push(p('That did not work: ' + got.bad + '.'));
+  else o.push(...addSay(v, S, F, got.r));
+  return [el('div', {id: 'added'}, ...o)];
+}
+const times = x => x.toFixed(1) + ' times the noise', photos = n => n === 1 ? '1 photo' : n + ' photos';
+function addVerdict(b) { // from the photos not marked. The limits were set on 28 known comets, then tried once on 60 others: yes on 82 of 120 marked lines, on 0 of 120 random lines and wrongly on 1 of 109 lines through chance dots
+  if (!b || b.c < 3) return 'few'; if (b.lines < 60) return 'edge';
+  return b.beat === 0 && b.z >= 5 ? 'light' : b.beat <= 0.03 * b.lines ? 'maybe' : 'chance';
+}
+function addSay(v, S, F, r) {
+  const b = r.blind, a = r.all, kind = addVerdict(b), C = cam(S), o = [], say = t => o.push(el('p', {className: 'say', textContent: t}));
+  const luck = b && (b.beat ? `${b.beat} of ${b.lines} nearby lines did as well or better` : `none of ${b.lines} nearby lines did as well`), sum = b && `The ${photos(b.c)} you did not mark add up to ${times(b.s)} on your line, and ${luck}.`;
+  say(kind === 'few' ? 'Too few photos left to test with.' : kind === 'edge' ? 'Too little clear sky here to compare with chance.' : kind === 'light' ? 'Yes, light moves along this line.' : kind === 'maybe' ? "Can't tell. It is a bit stronger than chance." : 'Nothing here beyond chance.');
+  if (kind === 'few') o.push(p('The test needs at least 3 photos on the line without a mark. Clear the marks, mark only two or three photos, and add again.'));
+  else if (kind === 'edge') o.push(p('The line runs too close to the edge of the picture or to the Sun disc.'));
+  else o.push(p(sum));
+  const shots = [[r.pics.all, 'All ' + photos(a.c)], [r.pics.blind, 'Only the ones you did not mark'], [r.pics.near, 'An ordinary line nearby']].filter(q => q[0]);
+  o.push(el('div', {className: 'shots'}, ...shots.map(([d, t]) => el('figure', {}, shotOf(d, r.w, t), el('figcaption', {textContent: t})))));
+  o.push(p('Your line is in the middle of the ring. All pictures use the same brightness scale.'));
+  if (a.s === a.s) o.push(p(`With your marked photos in, it is ${times(a.s)}. Don't trust that one: you marked bright dots, so it comes out high even for random specks.`));
+  if (kind !== 'chance') {
+    const M = S.mid || [S.W / 2, S.H / 2], h = (S.times[S.n - 1] - S.times[0]) / 72e5, [x, y] = F.at(S.n >> 1), out = ((x - M[0]) * F.vx + (y - M[1]) * F.vy) / (Math.hypot(x - M[0], y - M[1]) * F.speed || 1);
+    if (C.starAt && F.speed < v.test.star) o.push(el('p', {className: 'warn', textContent: `Careful: it moves ${F.speed.toFixed(0)} pixels an hour, and background stars drift about ${C.starAt} here. A star or planet adds up just as well, so this is no sign of a comet.`}));
+    else if (S.mid && out > 0.9) o.push(el('p', {className: 'warn', textContent: 'Careful: it runs straight out from the Sun, like gas does. Gas adds up too.'}));
+    if (!C.starAt) o.push(el('p', {className: 'warn', textContent: 'Careful: the page does not know how fast stars drift in these pictures, so it can\'t rule out a star.'}));
+  }
+  const d = S.finder ? [] : S.truth.flatMap((q, f) => q ? [Math.hypot(q[0] - F.at(f)[0], q[1] - F.at(f)[1])] : []).sort((q, w) => q - w);
+  if (d.length && d[d.length >> 1] < 8) o.push(p('This line follows the comet that is already recorded for this set.'));
+  o.push(p(kind === 'light' ? 'It shows that something moves this way. It does not show what it is. A star, planet, gas or a comet can all do this, so check the other camera and the lists. In our test about 1 in 100 lines through chance dots also got a yes.' : 'This does not prove the spot is empty. A faint comet, or marks a few pixels off, can look the same. ' + MISSED));
+  if (S.timed === false) o.push(p('These files carry no times. If photos were not taken evenly, the add-up smears.'));
+  return o;
+}
+const MISSED = 'In a test on 60 known comets it missed about 1 in 3. Zoom in before you mark, so a brighter speck close by can\'t grab the mark.';
+function shotOf(d, w, t) { // black at 2 below the noise, white at 8 above it, the same for every picture
+  const c = el('canvas', {width: w, height: w, role: 'img', ariaLabel: t}), g = c.getContext('2d'), im = g.createImageData(w, w);
+  for (let i = 0; i < d.length; i++) { const q = d[i] === d[i] ? Math.max(0, Math.min(255, (d[i] + 2) * 25.5)) : 0; im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = q; im.data[4 * i + 3] = 255; }
+  g.putImageData(im, 0, 0); return c;
 }
 
 /* ---- circle something and test it ---- */

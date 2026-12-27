@@ -586,6 +586,57 @@ function findStars(m) {
   postMessage({type: 'stars', id: m.id, v, full, half}, [...full, ...half].map(a => a.buffer));
 }
 
+/* ---- add all the photos together along a marked line ----
+   Every photo is slid so that the line lands in the middle, then all are added up. Light that moves along the line piles up.
+   Grain, camera hits and light that moves another way do not. The marks sit on bright dots because they were put there, so
+   the answer comes from the photos that were NOT marked. How often luck does as well is measured on the picture itself: the
+   same adding up on up to 300 lines nearby, with the same direction and speed. */
+const ADD = {cap: 6, low: -4, near: 15, far: 90, lines: 300, nudge: 4, half: 20};
+function evenOut(S, f, [X0, Y0, W, H]) { // one piece of a photo: strength over the local noise in eighths, 0 means no data. Very bright specks are cut off before the blur, so one can't win alone
+  const e = S.res[f], a = new Float32Array(W * H), top = ADD.cap, low = ADD.low, soft = LUT.map(v => v > top ? top : v < -top ? -top : v); soft[0] = 0;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0, q = (y + Y0) * S.W + X0; x < W; x++, i++, q++) a[i] = soft[e[q]];
+  const z = blur(a, W, H, 1), hi = blur(a, W, H, 6); for (let i = 0; i < z.length; i++) z[i] -= hi[i];
+  const sd = spread(z, W, H, 15), o = new Uint8Array(W * H), R = S.mid ? ((S.disc || 0) + 6) ** 2 : 0, mx = S.mid ? S.mid[0] - X0 : 0, my = S.mid ? S.mid[1] - Y0 : 0;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0, q = (y + Y0) * S.W + X0; x < W; x++, i++, q++) if (e[q] && sd[i] > 0.01 && !(R && (x - mx) * (x - mx) + (y - my) * (y - my) < R)) { let v = z[i] / sd[i]; v = v > top ? top : v < low ? low : v; o[i] = v * 8 + 33.5; }
+  return o;
+}
+function addUp(m, say = () => {}) {
+  const S = sets.get(m.id), n = S.res.length, h = m.times.map(t => (t - m.times[0]) / 36e5), {vx, vy, t0} = m.line; S.mid = m.mid; S.disc = m.disc;
+  // only the piece of the picture around the line is worked on, with room for the nearby lines
+  const P = h.map(t => [m.line.x + vx * (t - t0), m.line.y + vy * (t - t0)]); const on = P.filter(([x, y]) => x >= 0 && y >= 0 && x < S.W && y < S.H), pad = ADD.far + ADD.half + 40, span = (k, top) => { const v = on.map(p => p[k]), lo = Math.max(0, Math.floor(Math.min(...v) - pad)); return [lo, Math.min(top, Math.ceil(Math.max(...v) + pad)) - lo]; };
+  if (!on.length) throw Error('the line does not cross the picture');
+  const [X0, W] = span(0, S.W), [Y0, H] = span(1, S.H), E = []; for (let f = 0; f < n; f++) { E.push(evenOut(S, f, [X0, Y0, W, H])); say(f + 1, n); }
+  const base = P.map(([x, y]) => [x - X0, y - Y0]), marked = m.marked.slice().sort((a, b) => a - b), a = h[marked[0]], b = h[marked[marked.length - 1]];
+  const inn = (x, y) => x >= 4 && y >= 4 && x < W - 4 && y < H - 4, some = (x, y) => { x = Math.round(x); y = Math.round(y); return inn(x, y) && E[Math.floor(n / 2)][y * W + x] > 0; };
+  // marks can be a little off, so both ends of the line may move by up to 4 pixels. The nearby lines get the same freedom
+  // First every second pixel is tried, then the pixels right around the best
+  const N = ADD.nudge, G = []; for (let i = -N; i <= N; i += 2) for (let j = -N; j <= N; j += 2) for (let k = -N; k <= N; k += 2) for (let l = -N; l <= N; l += 2) if (i * i + j * j <= N * N + 1 && k * k + l * l <= N * N + 1) G.push([i, j, k, l]);
+  G.sort((p, q) => p.reduce((s, v) => s + v * v, 0) - q.reduce((s, v) => s + v * v, 0));
+  const near = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let l = -1; l <= 1; l++) if (i || j || k || l) near.push([i, j, k, l]);
+  const run = (F, ox, oy) => { // the best adding up of photos F on the line moved by ox, oy
+    const X = [], Y = [], u = [], z = []; for (const f of F) { const x = base[f][0] + ox, y = base[f][1] + oy; if (!some(x, y)) continue; X.push(x); Y.push(y); u.push((h[f] - a) / (b - a)); z.push(E[f]); }
+    const c = X.length; let best = -99, at = G[0]; if (!c) return {s: NaN, c, at};
+    const go = (a0, a1, b0, b1) => { let t = 0, k = 0; for (let i = 0; i < c; i++) { const px = Math.round(X[i] + a0 + (b0 - a0) * u[i]), py = Math.round(Y[i] + a1 + (b1 - a1) * u[i]); if (!inn(px, py)) continue; const q = z[i][py * W + px]; if (q) { t += q - 33; k++; } } const s = k ? t / 8 / Math.sqrt(k) : -99; if (s > best) { best = s; at = [a0, a1, b0, b1]; } };
+    for (const g of G) go(g[0], g[1], g[2], g[3]);
+    const g = at; for (const d of near) go(g[0] + d[0], g[1] + d[1], g[2] + d[2], g[3] + d[3]);
+    return {s: best, c, at};
+  };
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, all = h.map((_, i) => i), blind = all.filter(f => !marked.includes(f));
+  const here = (F, ox = 0, oy = 0) => F.reduce((s, f) => s + some(base[f][0] + ox, base[f][1] + oy), 0), tries = []; const need = here(blind.length ? blind : all);
+  for (let k = 0; k < 4000 && tries.length < ADD.lines; k++) { const w = 2 * Math.PI * rnd(), r = Math.sqrt(ADD.near ** 2 + rnd() * (ADD.far ** 2 - ADD.near ** 2)), ox = r * Math.cos(w), oy = r * Math.sin(w); if (need && here(blind.length ? blind : all, ox, oy) >= 0.8 * need) tries.push([ox, oy]); }
+  const ask = F => { const o = run(F, 0, 0), r = tries.map(([x, y]) => ({...run(F, x, y), x, y})).filter(q => q.s === q.s).sort((p, q) => p.s - q.s); if (!r.length || !(o.s === o.s)) return {s: o.s, c: o.c, at: o.at, lines: 0};
+    const mid = r[r.length >> 1], sd = Math.max(0.3, 1.4826 * r.map(q => Math.abs(q.s - mid.s)).sort((p, q) => p - q)[r.length >> 1]);
+    return {s: o.s, c: o.c, at: o.at, lines: r.length, beat: r.filter(q => q.s >= o.s).length, mid: mid.s, top: r[r.length - 1].s, z: (o.s - mid.s) / sd, ref: mid}; };
+  const A = ask(all), B = blind.length ? ask(blind) : null, w = 2 * ADD.half + 1;
+  const shot = (F, g, ox = 0, oy = 0) => { // the slid and added photos around the line, in times the noise
+    const o = new Float32Array(w * w), k = new Uint8Array(w * w);
+    for (const f of F) { if (!some(base[f][0] + ox, base[f][1] + oy)) continue; const u = (h[f] - a) / (b - a), cx = Math.round(base[f][0] + ox + g[0] + (g[2] - g[0]) * u), cy = Math.round(base[f][1] + oy + g[1] + (g[3] - g[1]) * u);
+      for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const x = cx + i - ADD.half, y = cy + j - ADD.half; if (x < 0 || y < 0 || x >= W || y >= H) continue; const q = E[f][y * W + x]; if (q) { o[j * w + i] += (q - 33) / 8; k[j * w + i]++; } } }
+    return o.map((x, i) => k[i] ? x / Math.sqrt(k[i]) : NaN); };
+  const T = B && B.c ? B : A, F = T === B ? blind : all, thin = q => q && {s: q.s, c: q.c, lines: q.lines, beat: q.beat, mid: q.mid, top: q.top, z: q.z};
+  return {w, all: thin(A), blind: thin(B), pics: {all: shot(all, T.at), blind: B && B.c ? shot(blind, B.at) : null, near: T.lines ? shot(F, T.ref.at, T.ref.x, T.ref.y) : null}};
+}
+
 let chain = Promise.resolve();
 onmessage = ({data: m}) => { chain = chain.then(() => handle(m)).catch(e => postMessage({type: 'failed', id: m.id, f: m.f, key: m.key, was: m.type, text: String(e?.message || e)})); };
 async function handle(m) {
@@ -605,5 +656,6 @@ async function handle(m) {
   } else if (m.type === 'import') await importFiles(m);
   else if (m.type === 'judge') ask(m);
   else if (m.type === 'stars') findStars(m);
+  else if (m.type === 'addup') postMessage({type: 'added', id: m.id, tag: m.tag, r: addUp(m, (done, total) => postMessage({type: 'adding', id: m.id, tag: m.tag, done, total}))});
   else if (m.type === 'drop') sets.delete(m.id);
 }
