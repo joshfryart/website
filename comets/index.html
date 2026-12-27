@@ -1,26 +1,38 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Comet tool · Josh Fry Art</title>
-<meta name="description" content="Pick a spacecraft and play its real pictures, look for comets, or see every NASA-listed comet in 3D.">
+<meta name="description" content="Every comet on NASA’s list in 3D, where it is today. Photos not searched yet, known comets, and weekly updates.">
 <meta name="theme-color" content="#0b0b0d">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
 <link rel="stylesheet" href="shell.css">
 </head><body>
-<nav id="bar" aria-label="Open views" hidden><button id="home" aria-label="Start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9"/></svg></button><div id="tabs"></div></nav>
+<nav id="nav" aria-label="Comet tool"><a href="../" aria-label="Back to the garden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></a><button data-to="map" aria-pressed="true">3D map</button><button data-to="fresh" aria-pressed="false">Unsearched</button><button data-to="known" aria-pressed="false">Known</button><button data-to="news" aria-pressed="false">Updates</button></nav>
+<div id="bar" role="group" aria-label="Open photos" hidden><div id="tabs"></div></div>
 <p id="say" class="vh" role="status"></p>
-<div id="note" hidden><span id="line"></span><button id="play" hidden>Play frames from this day</button><button id="shut" aria-label="Hide this line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-<main id="start"><div class="in">
-  <a class="garden" href="../">Back to the garden</a>
-  <h1>Comet tool</h1>
-  <p class="lead">Pick a spacecraft, then what to do. Up to 3 views at once.</p>
+<div id="note" hidden><span id="line"></span><button id="play" hidden>Play photos from this day</button><button id="shut" aria-label="Hide this line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+<main id="start" hidden><div class="in">
   <button id="back" class="wide" hidden></button>
-  <div id="crafts"></div>
-  <button id="map" class="wide"></button>
-  <p id="foot" class="dim"></p>
+  <div id="in-fresh" hidden>
+    <h1>Unsearched photos</h1>
+    <p class="lead">Our comet finder has not searched these and no comet is marked in them. Someone else may have looked already.</p>
+    <div id="fresh"></div>
+    <section><h2>Your own pictures</h2><button id="own" class="wide">Check pictures from this device<small>They stay on your device.</small></button></section>
+    <p class="dim">You look, and the tool tests what you draw. Anything unknown is unexplained until it is checked.</p>
+  </div>
+  <div id="in-known" hidden>
+    <h1>Known comets</h1>
+    <p class="lead">Real photos with the comet marked. Pick a spacecraft.</p>
+    <div id="crafts"></div>
+  </div>
+  <div id="in-news" hidden>
+    <h1>Updates</h1>
+    <p class="lead">A weekly check of NASA’s comet list and of what other comet hunters report.</p>
+    <div id="news"></div>
+  </div>
 </div></main>
 <div id="stack" hidden><div id="load" role="status" hidden><b id="loadt"></b><p id="loadp"></p><div id="loadb" class="two" hidden><button id="again" class="main">Try again</button><button id="anyway">Show it anyway</button></div></div></div>
-<dialog id="full" aria-labelledby="fullt"><h2 id="fullt">3 views are open. Close one to open another.</h2><div id="fulls"></div><button id="fullx">Keep all 3</button></dialog>
-<dialog id="sure" aria-labelledby="suret"><h2 id="suret">Close this view?</h2><p>Your own pictures are open in it. They go when it closes, and the files on your device stay.</p><div class="two"><button id="surey">Close view</button><button id="suren" class="main">Keep it</button></div></dialog>
+<dialog id="full" aria-labelledby="fullt"><h2 id="fullt">3 sets of photos are open. Close one to open another.</h2><div id="fulls"></div><button id="fullx">Keep all 3</button></dialog>
+<dialog id="sure" aria-labelledby="suret"><h2 id="suret">Close these photos?</h2><p>Your own pictures are open here. They go when this closes, and the files on your device stay.</p><div class="two"><button id="surey">Close</button><button id="suren" class="main">Keep it</button></div></dialog>
 <script src="shell.js"></script>
 </body></html>

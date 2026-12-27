@@ -1019,12 +1019,17 @@ addEventListener('message', e => {
     for (const v of views) v.playing = false; playIcon(); clearTimeout(saveTimer); const d = save(); if (d.views.length) { last = d; keepSlot(d); } saveWork();
     asleep = true; for (const [k, l] of layers) if (!needed.has(k)) { layers.delete(k); layerBytes -= l.full.byteLength + l.half.byteLength; }
   } else if (e.data.type === 'wake') { asleep = false; notes = readNotes(); dropGone(); if ($('lib').open) drawLib(); arrange(); }
-  else if (e.data.type === 'set' && sets.has(e.data.id)) { change(); if ($('lib').open) $('lib').close(); pickSet(e.data.id); }
+  else if (e.data.type === 'set') openNamed(String(e.data.id));
 });
 function begin() {
   if (!looking) $('finpart').after($('freshpart'), $('daypart')); // fresh frames come first only when looking for comets
   if (views.length) { tell({type: 'ready'}); return; }
-  const id = ASK.get('set'); if (id && sets.has(id)) pickSet(id); else openLib(); tell({type: 'ready'});
+  const id = ASK.get('set'); if (id) openNamed(id); else openLib(); tell({type: 'ready'});
+}
+async function openNamed(id) { // a set picked on the page around this one
+  if (!sets.has(id) && FARID.test(id)) { if (!$('lib').open) openLib(); await openFar(id, $('libmsg')); return; }
+  if (!sets.has(id)) { if (!$('lib').open) openLib(); return; }
+  if (views.length) change(); if ($('lib').open) $('lib').close(); pickSet(id);
 }
 
 /* ---- start ---- */

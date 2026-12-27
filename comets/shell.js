@@ -1,14 +1,15 @@
-/* The page around the two tools: a start screen and up to 3 views. Frames views open in their own frame. 3D is built into this page: one viewer, and each 3D view is a saved moment in it. */
+/* The page around the two tools. Four places, always one tap away: the 3D map (where it opens, on today), photos not searched yet, known comets, and what changed lately. Up to 3 sets of photos can be open beside them, each in its own frame. */
 {
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
-const NAME = {soho: 'SOHO', goes19: 'GOES-19', solar1: 'SOLAR-1', stereoa: 'STEREO-A', stereob: 'STEREO-B'}, DO = {frames: 'Frames', look: 'Look', space: '3D'}, MOST = 3;
+const NAME = {soho: 'SOHO', goes19: 'GOES-19', solar1: 'SOLAR-1', stereoa: 'STEREO-A', stereob: 'STEREO-B'}, DO = {frames: 'Photos', look: 'Look', space: '3D map'}, MOST = 3, PLACES = {map: '3D map', fresh: 'Unsearched photos', known: 'Known comets', news: 'Updates'};
 const store = {get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
-let C = null, views = [], now = null, waiting = null, doomed = null; // now: the view on show, or null for the start screen
-const title = v => v.craft ? NAME[v.craft] : 'All comets';
+const map = {slot: 0, kind: 'space', craft: '', since: Date.now()}; // the one 3D map. It keeps its moment while you are elsewhere, and a reload brings it back to today
+let C = null, views = [], now = null, place = 'map', waiting = null, doomed = null; // now: the map or the open photos on show, or null for a list. place: the last of the four places
+const title = v => v.craft ? NAME[v.craft] : v === map ? 'All comets' : 'Any pictures';
 const post = (v, m) => v.kind === 'space' ? tell3(v, m) : v.frame?.contentWindow?.postMessage({tool: 'comet', ...m}, '*');
-const remember = () => { if (views.length) store.set('comet-tool-views', views.map(({slot, kind, craft, code}) => ({slot, kind, craft, code}))); };
+const remember = () => { if (views.length) store.set('comet-tool-views', views.map(({slot, kind, craft}) => ({slot, kind, craft}))); };
 
 function mount(v) { // a view loads the first time it is shown
   if (v.kind === 'space') { v.since ||= Date.now(); space(); return; }
@@ -23,7 +24,7 @@ async function fill(v, f, dir, ask) {
   const at = new URL(dir, document.baseURI).href, r = await fetch(dir + 'index.html'); if (!r.ok) throw Error('page ' + r.status);
   const page = (await r.text()).replace(/(<(?:script|link)\b[^>]*?\s(?:src|href)=")(?!https?:|data:|#|\/)/g, (m, a) => a + at); if (v.frame !== f) return;
   const d = f.contentDocument; if (!d) throw Error('empty frame is closed to this page');
-  d.open(); d.write(page.replace(/<head[^>]*>/, m => m + '<script>(' + first + ')(' + JSON.stringify({at, ask, code: v.code || ''}).replace(/</g, '\\u003c') + ')<\/script>')); d.close();
+  d.open(); d.write(page.replace(/<head[^>]*>/, m => m + '<script>(' + first + ')(' + JSON.stringify({at, ask, code: ''}).replace(/</g, '\\u003c') + ')<\/script>')); d.close();
 }
 /* runs first inside the frame: right addresses for its files, and word on how far it is */
 function first(o) {
@@ -37,12 +38,11 @@ function first(o) {
 }
 /* ---- 3D, built in ---- */
 let S3 = null; // the one 3D viewer: host, api once it is open, ready once something is drawn
-const views3 = () => views.filter(v => v.kind === 'space');
 function space() {
   if (S3) return; const host = el('div', {id: 'space3'}), me = S3 = {host, api: null, ready: false, got: 0, all: 0, bad: '', shown: null}; $('stack').hidden = false; host.classList.add('on'); $('stack').append(host);
   const tell = m => { if (S3 !== me) return; if (m.type === 'load') { me.got = m.got; me.all = m.all; } else if (!me.ready) me.bad ||= String(m.text).slice(0, 160).replace(/\.?$/, '.'); waitLine(); };
   const begin = () => {
-    if (S3 !== me) return; try { me.api = openSpace(host, 'https://joshfry.art/comets/', tell); } catch (e) { console.error(e); tell({type: 'oops', text: e.message}); return; }
+    if (S3 !== me) return; try { me.api = openSpace(host, 'https://joshfry.art/comets/', tell, news); } catch (e) { console.error(e); tell({type: 'oops', text: e.message}); return; }
     me.api.base.then(code => { me.base = code; if (now?.kind === 'space') go3(now); let n = 0; const look = () => { if (S3 !== me || me.ready) return; if (now?.kind !== 'space') { setTimeout(look, 300); return; }
       let lit = false; try { lit = me.api.seen(); } catch (e) { me.bad ||= e.message; } if (lit || ++n === 12) { me.ready = true; if (!lit) { now.note = '3D may be blank. Please send a picture of this line. ' + me.api.plain(); now.hold = Date.now() + 9e8; draw(); } waitLine(); } else setTimeout(look, 300); }; setTimeout(look, 60); }).catch(e => tell({type: 'oops', text: e.message}));
   };
@@ -59,53 +59,55 @@ function again(v) { if (v.kind === 'space') { S3?.host.remove(); S3 = null; v.si
 function waitLine() { // what a view is doing until it has something to show, so it is never plain black
   const v = now?.kind === 'space' && S3 ? {...S3, kind: 'space', since: now.since} : now, on = !!v && !v.ready; $('load').hidden = !on; if (!on) return; const s = Math.round((Date.now() - v.since) / 1000), slow = !!v.bad || s >= 25;
   $('loadt').textContent = v.bad ? `${DO[v.kind]} did not show` : `Loading ${DO[v.kind]}`;
-  $('loadp').textContent = (v.bad ? v.bad + ' ' : '') + (v.all ? `${v.got} of ${v.all} files in. ` : '') + (v.bad ? '' : v.kind === 'space' ? 'About 13 MB the first time. ' : '') + (s >= 3 ? `${s} seconds.` : '');
+  $('loadp').textContent = (v.bad ? v.bad + ' ' : '') + (v.all ? `${v.got} of ${v.all} files in. ` : '') + (v.bad ? '' : v.kind === 'space' ? 'The first time takes longest. ' : '') + (s >= 3 ? `${s} seconds.` : '');
   $('loadb').hidden = !slow;
 }
 setInterval(waitLine, 500);
-function show(v, back) {
+const pushed = at => { try { history.pushState(at, ''); } catch {} };
+function show(v, back) { // v: the map, open photos, or null for the list at `place`
   if (now && now !== v) post(now, {type: 'sleep'});
-  const was = now; now = v; if (v) { mount(v); if (was !== v) post(v, {type: 'wake'}); }
-  light();
-  $('start').hidden = !!v; $('stack').hidden = !v; draw();
-  if (!back) { if (v && !was) try { history.pushState({view: 1}, ''); } catch {} $('say').textContent = v ? `${title(v)}, ${DO[v.kind]}` : 'Start'; }
+  const was = now; now = v; if (v === map) place = 'map'; if (v) { mount(v); if (was !== v) post(v, {type: 'wake'}); }
+  light(); draw(); if (!back) { pushed(v && v !== map ? {at: 'view', slot: v.slot} : {at: place}); $('say').textContent = v && v !== map ? `${title(v)}, ${DO[v.kind]}` : PLACES[place]; }
 }
+function go(to, back) { if (to === place && (to === 'map' ? now === map : !now)) return; place = to; if (to !== 'map') $('start').scrollTop = 0; show(to === 'map' ? map : null, back); if (to === 'fresh') days(); }
 function draw() {
-  $('bar').hidden = !views.length; $('start').hidden = !!now; $('stack').hidden = !now;
-  $('home').setAttribute('aria-pressed', !now);
+  $('start').hidden = !!now; $('stack').hidden = !now; $('bar').hidden = !views.length; document.documentElement.style.setProperty('--top', views.length ? '96px' : '52px');
+  for (const b of $('nav').querySelectorAll('button')) b.setAttribute('aria-pressed', (now === map || !now) && b.dataset.to === place);
+  for (const k of ['fresh', 'known', 'news']) $('in-' + k).hidden = k !== place;
   $('tabs').replaceChildren(...views.map(v => {
     const go = el('button', {className: 'go', onclick: () => show(v)}, el('b', {textContent: title(v)}), el('span', {textContent: DO[v.kind]})), on = v === now; go.setAttribute('aria-pressed', on);
-    return el('div', {className: 'tab' + (on ? ' on' : '')}, go, ...(on ? [el('button', {className: 'x', ariaLabel: 'Close this view', onclick: () => ask(v)}, icon('m6 6 12 12M18 6 6 18'))] : []));
+    return el('div', {className: 'tab' + (on ? ' on' : '')}, go, ...(on ? [el('button', {className: 'x', ariaLabel: 'Close these photos', onclick: () => ask(v)}, icon('m6 6 12 12M18 6 6 18'))] : []));
   }));
-  waitLine(); const v = now?.kind === 'space' ? now : null; $('line').textContent = v?.note || ''; $('play').hidden = !v?.day; $('shut').hidden = !v?.note; $('note').hidden = !(v && (v.note || v.day));
-  const old = store.get('comet-tool-views'), n = Array.isArray(old) && !views.length ? old.length : 0;
-  $('back').hidden = !n; if (n) $('back').replaceChildren(`Open my last ${n > 1 ? n + ' views' : 'view'}`, el('small', {textContent: old.map(o => `${title(o)}, ${DO[o.kind]}`).join('. ')}));
+  waitLine(); const v = now === map ? map : null; $('line').textContent = v?.note || ''; $('play').hidden = !v?.day; $('shut').hidden = !v?.note; $('note').hidden = !(v && (v.note || v.day));
+  const old = store.get('comet-tool-views'), kept = Array.isArray(old) && !views.length ? old.filter(o => DO[o?.kind] && o.kind !== 'space' && (!o.craft || NAME[o.craft])).slice(0, MOST) : [], n = place === 'news' ? 0 : kept.length;
+  $('back').hidden = !n; if (n) { $('back').replaceChildren('Open the photos I had open last time', el('small', {textContent: kept.map(o => `${title(o)}, ${DO[o.kind]}`).join('. ')})); $('back').onclick = () => { views = kept.map((o, i) => ({slot: [1, 2, 3].includes(o.slot) ? o.slot : i + 1, kind: o.kind, craft: o.craft || '', resume: true})); show(views[0]); }; }
 }
 function ask(v) { if (v.own) { doomed = v; $('sure').showModal(); } else close(v); }
-function close(v) {
+function close(v) { // closing goes back to the place you came from
   const i = views.indexOf(v); if (i < 0) return; views.splice(i, 1); v.frame?.remove(); remember();
-  if (now === v) { now = null; const next = views[Math.min(i, views.length - 1)]; if (next) { now = next; mount(next); light(); post(next, {type: 'wake'}); draw(); $('say').textContent = `Closed. ${title(next)}, ${DO[next.kind]}`; } else home(); } else draw();
+  if (now !== v) { draw(); return; } now = null; show(place === 'map' ? map : null, true); $('say').textContent = `Closed. ${PLACES[place]}`; if (place === 'fresh') lists();
 }
-function add(o) { // o: kind, craft, and maybe set, code, note
-  const same = views.find(v => v.kind === o.kind && (o.kind === 'space' && o.note ? true : v.craft === o.craft));
-  if (same) {
-    if (o.kind === 'space' && o.note) { Object.assign(same, {craft: o.craft, note: o.note, code: o.code, noted: o.code.slice(4, 16), hold: Date.now() + 1500, day: null}); post(same, {type: 'go', hash: o.code}); }
-    else if (o.set) post(same, {type: 'set', id: o.set});
-    show(same); remember(); return same;
-  }
-  if (views.length >= MOST) { waiting = o; $('fullt').textContent = `3 views are open. Close one to open ${o.kind === 'space' ? '3D' : 'another'}.`; fulls(); $('full').showModal(); return null; }
-  const slot = [1, 2, 3].find(n => !views.some(v => v.slot === n)), v = {...o, slot}; if (o.note) v.noted = o.code.slice(4, 16);
-  if (v.kind === 'space') v.since = Date.now(); views.push(v); remember(); show(v); return v;
+function see(o) { // o: code, and maybe craft and note. Puts a moment on the 3D map and goes there
+  Object.assign(map, {craft: o.craft || '', note: o.note || '', code: o.code, noted: o.code.slice(4, 16), hold: Date.now() + 1500, day: null}); if (now === map) go3(map); show(map);
+}
+function add(o) { // o: kind, craft, and maybe set
+  const same = views.find(v => v.kind === o.kind && v.craft === o.craft);
+  if (same) { if (o.set) post(same, {type: 'set', id: o.set}); show(same); remember(); return same; }
+  if (views.length >= MOST) { waiting = o; fulls(); $('full').showModal(); return null; }
+  const v = {...o, slot: [1, 2, 3].find(n => !views.some(v => v.slot === n))}; views.push(v); remember(); show(v); return v;
 }
 function fulls() { $('fulls').replaceChildren(...views.map(v => el('button', {textContent: `Close ${title(v)}, ${DO[v.kind]}` + (v.own ? ' (your own pictures are in it)' : ''), onclick: () => { const o = waiting; waiting = null; $('full').close(); close(v); if (o) add(o); }}))); }
-function home() { let pushed = false; try { pushed = !!history.state?.view; } catch {} show(null); if (pushed) try { history.back(); } catch {} }
+for (const b of $('nav').querySelectorAll('button')) b.onclick = () => go(b.dataset.to);
 $('again').onclick = () => { if (now) again(now); }; $('anyway').onclick = () => { if (now) { (now.kind === 'space' ? S3 : now).ready = true; waitLine(); } };
-$('home').onclick = home; $('fullx').onclick = () => { waiting = null; $('full').close(); };
+$('fullx').onclick = () => { waiting = null; $('full').close(); };
 $('surey').onclick = () => { $('sure').close(); if (doomed) close(doomed); doomed = null; }; $('suren').onclick = () => { doomed = null; $('sure').close(); };
 $('shut').onclick = () => { if (now) now.note = ''; draw(); };
 $('play').onclick = () => { if (now?.day) add({kind: 'frames', craft: now.dayCraft, set: now.day}); };
-$('back').onclick = () => { const old = store.get('comet-tool-views') || []; views = old.filter(o => DO[o?.kind] && (!o.craft || NAME[o.craft])).slice(0, MOST).map((o, i) => ({slot: [1, 2, 3].includes(o.slot) ? o.slot : i + 1, kind: o.kind, craft: o.craft || '', code: o.code, resume: o.kind !== 'space'})); if (views.length) show(views[0]); else draw(); };
-addEventListener('popstate', e => { if (!e.state?.view && now) show(null, true); });
+addEventListener('popstate', e => { const s = e.state; if (!s && /^#v/i.test(location.hash)) return; const v = s?.at === 'view' && views.find(v => v.slot === s.slot); if (v) show(v, true); else { const to = PLACES[s?.at] ? s.at : place; place = to; show(to === 'map' ? map : null, true); if (to === 'fresh') days(); } });
+document.addEventListener('visibilitychange', () => { // a page left open overnight: if nobody moved the date, it follows the day
+  if (document.hidden || !S3?.base) return; const was = S3.base.match(/-d(\d{17})/)?.[1], t = stamp(); if (!was || was.slice(0, 8) === t.slice(0, 8)) return;
+  const code = (S3.shown === map ? S3.api.viewer.code() : map.code) || S3.base, still = code.includes('-d' + was.slice(0, 12)); S3.base = S3.base.replace(was, t); if (still) { map.code = code.replace(/-d\d{17}/, '-d' + t); if (now === map) go3(map); }
+});
 addEventListener('message', e => {
   const m = e.data, v = views.find(v => v.frame && v.frame.contentWindow === e.source); if (!v || m?.tool !== 'comet') return; hear(v, m);
 });
@@ -115,35 +117,77 @@ function hear(v, m) {
   else if (m.type === 'blank') { v.bad ||= `It loaded but drew nothing. Picture size ${m.w} by ${m.h}. ${String(m.more || '').slice(0, 160)}.`; waitLine(); }
   else if (m.type === 'ready') { v.ready = true; v.bad = ''; waitLine(); if (v !== now) post(v, {type: 'sleep'}); }
   else if (m.type === 'own') v.own = !!m.own;
-  else if (m.type === 'see3d') add({kind: 'space', craft: m.craft, code: String(m.hash), note: String(m.line)});
+  else if (m.type === 'see3d') see({craft: m.craft, code: String(m.hash), note: String(m.line)});
   else if (m.type === 'at') {
     v.code = m.code; if (v.note && m.d.slice(0, 12) !== v.noted && Date.now() > (v.hold || 0)) v.note = '';
     const craft = C && Object.keys(C.craft).find(k => C.craft[k].cam3 === m.cam), day = m.d.slice(0, 8), T = s => s.replace(/\D/g, '').slice(0, 12);
     const on = m.tab === 1 && craft ? C.craft[craft].sets.filter(s => T(s.t0).slice(0, 8) <= day && T(s.t1).slice(0, 8) >= day) : [], at = m.d.slice(0, 12);
-    const best = on.find(s => T(s.t0) <= at && T(s.t1) >= at) || on[0]; v.day = best?.id || null; v.dayCraft = craft; remember(); if (v === now) draw();
+    const best = on.find(s => T(s.t0) <= at && T(s.t1) >= at) || on[0]; v.day = best?.id || null; v.dayCraft = craft; if (v === now) draw();
   }
 }
 
-/* ---- the start screen: every number comes from catalog.json ---- */
-const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), when = s => `${MON[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/* ---- the lists: every number comes from a file ---- */
+const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), when = s => `${MON[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`, many = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
+const dated = s => `${MON[+s.slice(5, 7) - 1]} ${+s.slice(8, 10)}` + (s.slice(0, 4) === String(new Date().getFullYear()) ? '' : `, ${s.slice(0, 4)}`), stamp = (t = Date.now()) => new Date(t).toISOString().replace(/\D/g, ''), fromT = t => new Date((t + 9412.5) * 864e5).toISOString(); // t counts days from JD 2450000
+const kinds = (...rows) => rows.map(([h, ...kids]) => el('section', {}, el('h2', {textContent: h}), ...kids)), P = (t, c = '') => el('p', {textContent: t, className: c});
 function row(k) {
-  const c = C.craft[k], fresh = c.sets.filter(s => s.kind === 'fresh').length, rest = c.sets.length - fresh;
-  const act = (name, small, o) => el('button', {onclick: () => { store.set('comet-tool-craft', k); add(o); }}, name, el('small', {textContent: small}));
-  const d = el('details', {}, el('summary', {}, el('span', {}, el('b', {textContent: NAME[k] + (k === 'solar1' ? ', also called SWFO-L1' : '')}), el('small', {textContent: [many(c.sets.length, 'frame set'), c.pics && many(c.pics, 'picture') + ' in 3D'].filter(Boolean).join(', ')})), icon('m6 9 6 6 6-6')),
+  const c = C.craft[k], fresh = c.sets.filter(s => s.kind === 'fresh').length, known = c.sets.length - fresh;
+  const act = (name, small, f) => el('button', {onclick: () => { store.set('comet-tool-craft', k); f(); }}, name, el('small', {textContent: small}));
+  const d = el('details', {}, el('summary', {}, el('span', {}, el('b', {textContent: NAME[k] + (k === 'solar1' ? ', also called SWFO-L1' : '')}), el('small', {textContent: [known ? many(known, 'set') + ' of photos' + (c.more ? ' and 2,000 more comets' : '') : 'No photos with a comet marked', c.pics && many(c.pics, 'picture') + ' in 3D'].filter(Boolean).join(', ')})), icon('m6 9 6 6 6-6')),
     el('div', {className: 'do'},
-      act('Play frames', `${many(c.sets.length, 'set')}, ${many(c.sets.reduce((a, s) => a + s.n, 0), 'frame')}. ${rest} with a comet or a track marked.${c.more ? ' ' + c.more : ''}`, {kind: 'frames', craft: k}),
-      act('Look for comets', `Draw around what moves and test it. ${many(fresh, 'day')} with nothing marked.`, {kind: 'look', craft: k}),
-      act('See in 3D', `Through its camera, ${when(c.seen0 > c.from ? c.seen0 : c.from)} to ${(q => new Date(q) > new Date() ? 'today' : when(q))(c.seen1 < c.to ? c.seen1 : c.to)}. ` + (c.pics ? `${many(c.pics, 'real picture')}, ${c.poor} marked poor.` : 'Worked out from orbits, no real pictures.'), {kind: 'space', craft: k, code: c.look3})));
+      ...(known || c.more ? [act('Play photos', `${many(known, 'set')} with a comet or a track marked.${c.more ? ' About 2,000 more of NASA’s known comets are in its list.' : ''}`, () => add({kind: 'frames', craft: k}))] : []),
+      act('See in 3D', `Through its camera, ${when(c.seen0 > c.from ? c.seen0 : c.from)} to ${(q => new Date(q) > new Date() ? 'today' : when(q))(c.seen1 < c.to ? c.seen1 : c.to)}. ` + (c.pics ? `${many(c.pics, 'real picture')}, ${c.poor} marked poor.` : 'Worked out from orbits, no real pictures.'), () => see({craft: k, code: c.look3}))));
   d.addEventListener('toggle', () => { if (d.open) for (const o of $('crafts').children) if (o !== d) o.open = false; }); return d;
 }
-async function start() {
-  const r = await fetch('catalog.json'); if (!r.ok) throw Error(r.status); C = await r.json();
-  const last = store.get('comet-tool-craft'), order = Object.keys(NAME); if (NAME[last]) order.unshift(...order.splice(order.indexOf(last), 1));
-  $('crafts').replaceChildren(...order.map(row)); $('crafts').children[0].open = true;
-  $('map').replaceChildren('3D map of all comets', el('small', {textContent: `${C.comets.toLocaleString('en')} comets, ${C.rocks} asteroids, the planets and 5 spacecraft, ${C.years[0]} to ${C.years[1]}.`}));
-  $('map').onclick = () => add({kind: 'space', craft: ''});
-  $('foot').textContent = 'This page does not find new comets by itself. You look, and it tests what you draw. Anything unknown is unexplained until it is checked.';
-  draw(); const h = () => { const c = location.hash.slice(1).toLowerCase(); if (/^v[012]-d\d{17}/.test(c)) { const v = views.find(v => v.kind === 'space'); if (v) { v.code = c; post(v, {type: 'go', hash: c}); show(v); } else add({kind: 'space', craft: '', code: c}); } }; addEventListener('hashchange', h); h();
+
+/* ---- photos not searched yet ---- */
+const STORE = 'https://joshfryart.github.io/comet-photos/', CAM = {C2: 'soho', CCOR1: 'goes19', CCOR2: 'solar1'};
+const soon = (u, ms = 6000) => fetch(u, window.AbortSignal?.timeout ? {signal: AbortSignal.timeout(ms)} : {}).then(r => { if (!r.ok) throw Error(r.status); return r.json(); });
+let U = null, done = {}, daily = null, asked = 0, all = false; // U: the weekly file. done: days our finder has searched. daily: the newest photos, or false when the store can't be reached
+const looked = () => store.get('comet-tool-looked') || {}, mark = (id, n) => { const l = looked(); if (n) l[id] = n; else delete l[id]; store.set('comet-tool-looked', l); lists(); };
+async function days() { // read again after 10 minutes, since photos come in 4 times a day
+  if (Date.now() - asked < 6e5 && daily) return; asked = Date.now(); if (!daily) daily = null; lists();
+  try { const j = await soon(STORE + 'daily/index.json?' + Math.floor(asked / 6e5), 20000); daily = j.days.flatMap(d => d.blocks.map(b => { const day = `${d.day.slice(0, 4)}-${d.day.slice(4, 6)}-${d.day.slice(6)}`; return {id: `day-${d.day}-${b.h}`, craft: 'soho', day, part: b.h, n: b.t.length}; })).sort((a, b) => a.id < b.id ? 1 : -1); } catch (e) { console.warn(e); daily ||= false; } lists();
 }
-start().catch(e => { $('foot').textContent = 'The list of spacecraft did not load. Reload the page to try again.'; console.error(e); });
+function photo(o) {
+  const l = looked()[o.id], r = (U?.reports || []).filter(r => r.day === o.day && CAM[r.cam] === o.craft).reduce((a, r) => a + r.n, 0), hour = h => String(h).padStart(2, '0') + ':00', name = dated(o.day) + (o.part == null ? '' : `, ${hour(o.part * 6)} to ${hour(o.part * 6 + 6)} UTC`);
+  return el('div', {className: 'photo'}, el('span', {}, el('b', {textContent: name}), el('small', {textContent: `${NAME[o.craft]}, ${many(o.n, 'photo')}.` + (r ? ` Other people sent ${many(r, 'comet report')} for this day and camera, not confirmed.` : '')})),
+    ...(l === 2 ? [el('button', {textContent: 'Put back', ariaLabel: `Put back ${NAME[o.craft]} ${name}`, onclick: () => mark(o.id, 0)})] : [...(l ? [el('button', {textContent: 'Done', ariaLabel: `Done with ${NAME[o.craft]} ${name}`, onclick: () => mark(o.id, 2)})] : []), el('button', {textContent: l ? 'Look again' : 'Look', className: l ? '' : 'main', ariaLabel: `Look at ${NAME[o.craft]} ${name}`, onclick: () => { mark(o.id, 1); add({kind: 'look', craft: o.craft, set: o.id}); }})]));
+}
+function lists() {
+  if (!C) return; const l = looked(), left = o => l[o.id] !== 2 && !done[o.craft]?.includes(o.day), others = Object.keys(NAME).flatMap(k => C.craft[k].sets.filter(s => s.kind === 'fresh').map(s => ({id: s.id, craft: k, day: s.t0.slice(0, 10), n: s.n}))).sort((a, b) => a.day < b.day ? 1 : -1);
+  const now_ = (daily || []).filter(left), some = all ? now_ : now_.slice(0, 4), mine = [...(daily || []), ...others].filter(o => l[o.id] === 2), was = $('mine')?.open;
+  $('fresh').replaceChildren(...kinds(
+    ['New from SOHO', P('Added about 4 times a day, newest first.', 'dim'), ...(daily === null ? [P('Loading the list')] : daily === false ? [P('The new photos did not load.'), el('button', {textContent: 'Try again', onclick: () => { asked = 0; days(); }})] : some.length ? some.map(photo) : [P('You have looked at all of them.')]), ...(now_.length > some.length ? [el('button', {className: 'more', textContent: `Show all ${now_.length}`, onclick: () => { all = true; lists(); }})] : [])],
+    ['Other days and spacecraft', ...(others.filter(left).length ? others.filter(left).map(photo) : [P('You have looked at all of them.')])]),
+    ...(mine.length ? [el('details', {id: 'mine', open: !!was}, el('summary', {}, el('span', {}, el('b', {textContent: 'Done by you'}), el('small', {textContent: many(mine.length, 'set')})), icon('m6 9 6 6 6-6')), ...mine.map(photo))] : []));
+}
+
+/* ---- updates: what the weekly check found ---- */
+const news = Promise.allSettled([soon(STORE + 'updates/updates.json', 4000), soon('updates.json')]).then(a => a.map(r => r.value).filter(u => u?.v === 1).sort((a, b) => a.made < b.made ? 1 : -1)[0] || null); // the newer of the weekly file and the copy that came with this page
+function updates() {
+  if (!U) { $('news').replaceChildren(P('The updates did not load. Reload the page to try again.')); return; }
+  const old = (Date.now() - Date.parse(U.made)) / 864e5, stale = [['nasa', 'NASA’s comet list'], ['paths', 'the spacecraft paths'], ['hunters', 'the comet reports']].filter(([k]) => !U.read[k] || Date.parse(U.made) - Date.parse(U.read[k]) > 36e5).map(([k, n]) => `${n}${U.read[k] ? `, last read ${dated(U.read[k])}` : ''}`);
+  const byCam = {}; for (const r of U.reports) byCam[r.cam] = (byCam[r.cam] || 0) + r.n; const total = Object.values(byCam).reduce((a, b) => a + b, 0), cams = {C2: 'SOHO C2', C3: 'SOHO C3', CCOR1: 'GOES-19', CCOR2: 'SOLAR-1'};
+  const q = u => u < 10 ? u.toFixed(2) : u.toFixed(0), moved = U.comets.filter(c => !c.isNew).length, fresh = U.comets.length - moved;
+  const ends = Object.entries(U.paths).map(([k, p]) => `${k === 'SWFO-L1' ? 'SOLAR-1' : k} until ${dated(fromT(p.end ?? p.t0 + (p.p.length - 1) * p.step))}`);
+  $('news').replaceChildren(P(`Last check ${dated(U.made)}.` + (old > 10 ? ' That is over 10 days ago, so the weekly check has missed its turn.' : '') + (stale.length ? ` Could not be read then: ${stale.join('; ')}.` : ''), old > 10 || stale.length ? 'warn' : 'dim'), ...kinds(
+    ['New comets on NASA’s list', P(U.found.length ? 'First seen in the last 60 days. Tap one to see where it is today.' : 'None first seen in the last 60 days.', 'dim'), ...(U.found.length ? [el('div', {className: 'do'}, ...U.found.map(c => el('button', {disabled: !c.map, onclick: () => see({code: `v0-d${stamp()}-o${c.slug}`, note: `${c.name}, first seen ${dated(c.first)}.`})}, c.name, el('small', {textContent: `First seen ${dated(c.first)}. Closest to the Sun ${dated(c.tp)}, at ${q(c.q)} times Earth’s distance.` + (c.map ? '' : ' Not on the map yet.')}))))] : [])],
+    ['Orbits NASA worked out again', P(U.changed.length ? `${many(U.changed.length, 'comet')} in the last 30 days.` : 'None in the last 30 days.', 'dim'), ...(U.changed.length ? [el('details', {}, el('summary', {}, el('span', {}, el('b', {textContent: 'Which ones'})), icon('m6 9 6 6 6-6')), P(U.changed.join(', ')))] : []), P(U.comets.length ? `This check added ${many(fresh, 'comet')} to the 3D map and moved ${moved} to a newer orbit.` : `No comet on the 3D map needed changing since ${dated(U.base)}.`), ...(U.left ? [P(`${many(U.left, 'comet')} more will be done at the next check.`)] : [])],
+    ['Reports from other comet hunters', P(total ? `${many(total, 'report')} of a possible comet, for photos taken in the last 5 weeks. The newest is for ${dated(U.lastReport)}. They are not confirmed, and two people can report the same comet.` : 'No recent reports were found.'), ...(total ? [P(Object.entries(byCam).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${cams[k] || k} ${n}`).join(', ') + '.', 'dim')] : [])],
+    ['Where the spacecraft will be', P(`NASA’s paths run out: ${ends.join(', ')}. The weekly check adds more when NASA gives more.`)]),
+    el('p', {className: 'dim'}, 'Read from ', el('a', {href: 'https://ssd.jpl.nasa.gov/', textContent: 'NASA’s Jet Propulsion Laboratory', target: '_blank', rel: 'noopener'}), ' and the ', el('a', {href: 'https://sungrazer.nrl.navy.mil/plain-text-reports', textContent: 'Sungrazer project’s reports', target: '_blank', rel: 'noopener'}), '.'));
+}
+async function start() {
+  try { history.replaceState({at: 'map'}, ''); } catch {} // 3D first, on today. It loads while the lists are read
+  const h = () => { const c = location.hash.slice(1).toLowerCase(); if (!/^v[012]-d\d{17}/.test(c)) return false; map.note = ''; map.code = c; map.day = null; if (now === map) go3(map); else show(map); return true; }; addEventListener('hashchange', h); h(); if (now !== map) show(map, true);
+  soon('searched.json').then(s => { done = s.days || {}; lists(); }).catch(e => console.warn(e));
+  news.then(u => { U = u; updates(); lists(); }); days();
+  const r = await fetch('catalog.json'); if (!r.ok) throw Error(r.status); C = await r.json(); U = await news;
+  for (const [k, n] of [['soho', 'SOHO'], ['solar1', 'SWFO-L1'], ['stereoa', 'STEREO-A']]) { const p = U?.paths?.[n], c = C.craft[k]; if (!p) continue; const e = fromT(p.end ?? p.t0 + (p.p.length - 1) * p.step).slice(0, 16); if (e > c.to) c.to = e; if (e > c.seen1) c.seen1 = e; }
+  const last = store.get('comet-tool-craft'), order = Object.keys(NAME); if (NAME[last]) order.unshift(...order.splice(order.indexOf(last), 1));
+  $('crafts').replaceChildren(...order.map(row)); $('crafts').children[0].open = true; lists(); draw();
+}
+$('own').onclick = () => add({kind: 'look', craft: ''});
+start().catch(e => { $('crafts').replaceChildren(P('The list of spacecraft did not load. Reload the page to try again.')); $('fresh').replaceChildren(P('The list of photos did not load. Reload the page to try again.')); console.error(e); });
 }
