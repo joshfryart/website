@@ -231,9 +231,9 @@ function view(id, scale, yaw, pitch, draw) {
   };
   v.label = (s, x, y, c) => { g.font = '600 14px Archivo,sans-serif'; g.textAlign = 'left'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.strokeText(s, x + 8, y + 5); g.fillStyle = c || C.ink; g.fillText(s, x + 8, y + 5); };
   v.tags = (list, dots) => { // names that keep off each other: right of the dot, else left, below or above; one with no room is left out until you zoom in
-    g.font = '600 14px Archivo,sans-serif'; const taken = dots.map(([x, y]) => [x - 5, y - 5, x + 5, y + 5]); v.told = [];
+    g.font = '600 14px Archivo,sans-serif'; const taken = dots.map(([x, y]) => [x - 5, y - 5, x + 5, y + 5]), gap = (b, X, Y) => Math.hypot(Math.max(b[0] - X, 0, X - b[2]), Math.max(b[1] - Y, 0, Y - b[3])); v.told = []; // and never nearer to another dot than to its own
     for (const { rows, x, y, c, must } of list) { if (x < -20 || y < -20 || x > v.w + 20 || y > v.h + 20) continue; const w = Math.max(...rows.map(s => g.measureText(s).width)), h = rows.length * 17; let first = null;
-      for (const [dx, dy] of [[8, -8], [-8 - w, -8], [8, 6], [-8 - w, 6], [8, 9 - h - 8], [-8 - w, 9 - h - 8], [-w / 2, 10], [-w / 2, -10 - h], [8, 26], [-8 - w, 26], [16, -44], [-16 - w, -44], [16, 44], [-16 - w, 44]]) { const b = [x + dx, y + dy, x + dx + w, y + dy + h]; first ||= b; if (b[0] < 2 || b[2] > v.w - 2 || taken.some(q => b[0] < q[2] + 2 && b[2] > q[0] - 2 && b[1] < q[3] && b[3] > q[1])) continue; first = b; first.ok = true; break; }
+      for (const [dx, dy] of [[8, -8], [-8 - w, -8], [8, 6], [-8 - w, 6], [8, 9 - h - 8], [-8 - w, 9 - h - 8], [-w / 2, 10], [-w / 2, -10 - h], [8, 26], [-8 - w, 26], [16, -44], [-16 - w, -44], [16, 44], [-16 - w, 44]]) { const b = [x + dx, y + dy, x + dx + w, y + dy + h]; first ||= b; if (b[0] < 2 || b[2] > v.w - 2 || taken.some(q => b[0] < q[2] + 2 && b[2] > q[0] - 2 && b[1] < q[3] && b[3] > q[1]) || dots.some(([X, Y]) => Math.hypot(X - x, Y - y) > 1 && gap(b, X, Y) < Math.min(26, gap(b, x, y)))) continue; first = b; first.ok = true; break; }
       if (!first.ok && !must) continue; taken.push(first); v.told.push([rows.join(' '), ...first.map(Math.round)]); rows.forEach((s, i) => v.label(s, first[0] - 8, first[1] + 8 + i * 17, c)); }
   };
   v.dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
