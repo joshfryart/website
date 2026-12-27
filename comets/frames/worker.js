@@ -152,7 +152,7 @@ function plain(H0, h, buf, p) {
   const get = {8: i => d.getUint8(i), 16: i => d.getInt16(i * 2), 32: i => d.getInt32(i * 4), '-32': i => d.getFloat32(i * 4), '-64': i => d.getFloat64(i * 8)}[bp];
   if (!get) throw Error('unknown FITS number type');
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = get(y * W + x); v[(H - 1 - y) * W + x] = q === none || !Number.isFinite(q) ? NaN : q * s + z; } // FITS counts rows upward
-  return {v, W, H, ...stampOf(H0)};
+  return {v, W, H, up: true, ...stampOf(H0)};
 }
 /* A compressed picture is a table: one row for each tile, pointing at that tile's bytes. */
 async function unpack(H0, h, buf, p) {
@@ -197,7 +197,7 @@ async function unpack(H0, h, buf, p) {
     }
   }
   if (!filled) throw Error('a compressed FITS file with no picture in it');
-  return {v, W, H, ...stampOf(H0)};
+  return {v, W, H, up: true, ...stampOf(H0)};
 }
 function reader(b, bp) { const d = new DataView(b.buffer, b.byteOffset, b.byteLength); return {8: i => d.getUint8(i), 16: i => d.getInt16(i * 2), 32: i => d.getInt32(i * 4), '-32': i => d.getFloat32(i * 4), '-64': i => d.getFloat64(i * 8)}[bp]; }
 function dice() { const a = new Float32Array(10000); let s = 1; for (let i = 0; i < 10000; i++) { s = 16807 * s % 2147483647; a[i] = s / 2147483647; } return a; } // the fixed list of random numbers in the FITS standard
@@ -225,7 +225,7 @@ function shrink(r) { // longest side at most 1024, by averaging
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = r.v[(y * n + j) * r.W + x * n + i]; if (q === q) { t += q; c++; } } // one empty pixel must not blank its neighbours
     v[y * W + x] = c > n * n / 2 ? t / c : NaN;
   }
-  return {...r, v, W, H, shrunk: n};
+  return {...r, v, W, H, shrunk: n, full: [r.W, r.H]};
 }
 function grey(d) {
   const v = new Float32Array(d.width * d.height);
@@ -273,7 +273,7 @@ function lift(ok, N) { // put such pictures on an even, positive scale: the midd
 async function importFiles(m) {
   const fr = [], bad = []; let why = '';
   for (const [i, f] of m.files.entries()) {
-    try { fr.push(...(await readFile(f)).map(shrink)); } catch (e) { bad.push(f.name); why ||= String(e?.message || e); }
+    try { fr.push(...(await readFile(f)).map((r, k, a) => ({...shrink(r), from: f.name + (a.length > 1 ? ' picture ' + (k + 1) : '')}))); } catch (e) { bad.push(f.name); why ||= String(e?.message || e); }
     postMessage({type: 'reading', id: m.id, done: i + 1, total: m.files.length});
   }
   if (!fr.length) throw Error('I could not read a picture in those files' + (/FITS|compressed/.test(why) ? ': ' + why : ''));
@@ -301,7 +301,7 @@ async function importFiles(m) {
     return Math.min(255, Math.max(1, Math.round(128 + B * Math.asinh(z / A))));
   }));
   sets.set(m.id, {W, H, k, bg, res});
-  postMessage({type: 'imported', id: m.id, W, H, n, times: ok.map(r => r.t === r.t ? r.t : null), skipped: bad.length + fr.length - n, why, shrunk: ok[0].shrunk || 1, range: range(bg)});
+  postMessage({type: 'imported', id: m.id, W, H, n, times: ok.map(r => r.t === r.t ? r.t : null), skipped: bad.length + fr.length - n, why, shrunk: ok[0].shrunk || 1, full: ok[0].full || [W, H], files: ok.map(r => r.from), flip: ok.map(r => !!r.up), range: range(bg)});
 }
 function range(bg) { const s = []; for (let i = 0; i < bg.length; i += 53) if (bg[i]) s.push(bg[i]); const a = Float32Array.from(s).sort(); return [a[a.length * 0.02 | 0], a[a.length * 0.985 | 0]]; }
 

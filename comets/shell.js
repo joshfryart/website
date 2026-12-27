@@ -15,7 +15,7 @@ function mount(v) { // a view loads the first time it is shown
   if (v.kind === 'space') { v.since ||= Date.now(); space(); return; }
   if (v.frame) return;
   const q = new URLSearchParams({slot: v.slot, do: v.kind, craft: v.craft || ''}); if (v.set) q.set('set', v.set); if (v.resume) q.set('resume', 1);
-  const dir = 'frames/', f = v.frame = el('iframe', {title: `${title(v)}, ${DO[v.kind]}`}); f.allow = 'clipboard-write'; v.ready = false; v.got = v.all = 0; v.bad = ''; v.since = Date.now();
+  const dir = 'frames/', f = v.frame = el('iframe', {title: `${title(v)}, ${DO[v.kind]}`}); f.allow = 'clipboard-write; web-share'; v.ready = false; v.got = v.all = 0; v.bad = ''; v.since = Date.now();
   const byAddress = () => { f.src = dir + 'index.html?' + q; };
   if (v.plain) byAddress(); $('stack').hidden = false; f.classList.add('on'); $('stack').append(f); if (!v.plain) fill(v, f, dir, '?' + q).catch(e => { console.warn(e); if (v.frame === f) { v.plain = true; byAddress(); } });
 }

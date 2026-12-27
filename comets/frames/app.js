@@ -178,7 +178,7 @@ function heard(w, m) {
   else if (m.type === 'reading') $('libmsg').textContent = `Reading ${m.done} of ${m.total} files`;
   else if (m.type === 'imported') {
     const t0 = m.times.every(t => t != null) ? m.times : null;
-    Object.assign(S, {W: m.W, H: m.H, n: m.n, times: t0 || m.times.map((_, i) => i * 720e3), timed: !!t0, have: Array(m.n).fill(true), truth: [], range: m.range, ready: true, busy: false});
+    Object.assign(S, {W: m.W, H: m.H, n: m.n, times: t0 || m.times.map((_, i) => i * 720e3), timed: !!t0, have: Array(m.n).fill(true), truth: [], range: m.range, shrunk: m.shrunk, full: m.full, files: m.files, flip: m.flip, ready: true, busy: false});
     S.note = `${m.n} frames` + (m.shrunk > 1 ? `, shrunk ${m.shrunk} times` : '');
     $('libmsg').textContent = m.skipped ? `Opened. ${m.skipped} left out: ${m.why ? m.why : 'not readable, or a different size'}.` : 'Opened.';
     change(); openView(m.id, m.n > 2 ? 'Sky removed' : 'Plain'); $('lib').close(); drawLib();
@@ -639,11 +639,33 @@ function words(o, S) { // the headline, then what was seen
   if (S.own || S.cam === 'other') extra.push('The limits were set on SOHO C2 pictures. On other cameras, trust them less.');
   return {say, extra};
 }
-function listText() {
-  const out = ['My shapes, from Comet tool'];
-  for (const v of views) for (const o of v.finds) { const S = sets.get(v.set);
-    out.push(`${S.name}, frame ${o.frame + 1} of ${S.n}, ${stamp(S, o.frame)}${S.timed === false ? '' : ' UTC'}, ${o.c.p ? `${o.c.line ? 'line' : 'shape'} through ${o.c.p.filter((_, i) => i % Math.ceil(o.c.p.length / 14) === 0).map(q => q.map(Math.round).join(' ')).join(', ')}` : `circle x ${o.c.x} y ${o.c.y} radius ${o.c.r}`}, ${o.trail ? 'trail' : 'one frame'}. ${LABEL[o.known === 'hit' ? (S.finder ? 'track' : 'known') : o.kind]}` + (o.streak ? `, streak in frame ${o.streak.f + 1} from x ${o.streak.a.join(' y ')} to x ${o.streak.b.join(' y ')}` : '') + (o.path ? `, ${o.speed.toFixed(0)} px an hour ${way(o.vx, o.vy)}${LIT(o) ? `, seen in frames ${names(o.seen) || 'none'}, time match ${o.score.toFixed(1)}, strength ${o.sum.toFixed(1)}` : ''}, path x ${o.path[0].join(' y ')} to x ${o.path[o.path.length - 1].join(' y ')}` : '') + '.'); }
-  return out.join('\n');
+/* ---- send what you marked ---- */
+const places = {}, PLACES = {where: 'where.json', known: 'known-files.json'}; let placing = null;
+const needs = () => { const o = views.filter(hasWork).map(v => v.set); return Object.keys(PLACES).filter(k => !places[k] && o.some(id => id.startsWith('kc-') === (k === 'known') && !id.startsWith('own') && !id.startsWith('day-'))); };
+const hasWork = v => !!sets.get(v.set)?.times && (v.finds.length > 0 || Object.keys(v.marks).length > 0);
+function loadPlaces() { // the lists that say where each picture was cut from, fetched only once something is marked
+  const want = needs(); if (!want.length || placing) return placing;
+  return placing = Promise.all(want.map(k => fetch(PLACES[k] + '?v=20261227d').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => { places[k] = d; }))).catch(e => console.warn('places', e)).then(() => { placing = null; fillSend(); });
+}
+function trackText() {
+  return ['Marked in Comet tool, joshfry.art/comets', ...views.filter(hasWork).map(v => { const S = sets.get(v.set);
+    return CometTrack.text(v.set, S, {marks: v.marks, line: fit(v, S), shapes: v.finds.map(o => ({...o, says: LABEL[o.known === 'hit' ? (S.finder ? 'track' : 'known') : o.kind].toLowerCase() + (o.path ? `, ${o.speed.toFixed(0)} shown pixels an hour ${way(o.vx, o.vy)}` : '')}))}, places); })].join('\n\n');
+}
+function fillSend() { const b = $('sendtext'); if (b && document.activeElement !== b) b.value = trackText(); }
+function sendBox() {
+  if (!views.some(hasWork)) return [];
+  const box = el('textarea', {id: 'sendtext', readOnly: true, rows: 7, value: trackText(), ariaLabel: 'What will be sent'}), note = el('p', {role: 'status'}), say = t => { note.textContent = t; };
+  const copy = async lead => { try { await navigator.clipboard.writeText(box.value); say(lead + 'Copied. Paste it where you want it.'); } catch { box.focus(); box.select(); say(lead + 'Copy is blocked here. The text is selected, so copy it from there.'); } };
+  const send = async () => {
+    const o = {title: 'Comet track', text: box.value};
+    if (!navigator.share || navigator.canShare && !navigator.canShare(o)) return copy('No share list here. ');
+    try { await navigator.share(o); say('Passed to the app you picked. Finish sending it there.'); }
+    catch (e) { if (e?.name === 'AbortError') say('Nothing was sent.'); else await copy('The share list did not open. '); }
+  };
+  loadPlaces();
+  return [el('h3', {textContent: 'Send what you marked'}), el('p', {textContent: 'This opens your device’s own share list and you pick who gets it. The page sends nothing by itself, and nothing reaches this website or its owner unless you send it to them.'}),
+    el('div', {className: 'chips'}, el('button', {textContent: 'Send my track', id: 'sendit', className: 'main', onclick: send}), el('button', {textContent: 'Copy it', onclick: () => copy('')})), note,
+    el('p', {textContent: 'It holds the photo set, the times and the exact places below. Nothing about you' + (views.some(v => hasWork(v) && sets.get(v.set).own) ? ', but it does name your picture files.' : '.')}), box];
 }
 function readNotes() { try { return JSON.parse(localStorage.getItem(NOTES)) || {}; } catch { return notes; } }
 function saveNotes() { try { localStorage.setItem(NOTES, JSON.stringify(notes)); return true; } catch { return false; } }
@@ -911,18 +933,17 @@ function panel() {
       slide('sharp', 'Sharpen', 0, 5, 0.1, '0 is off', {filter: true}), slide('edge', 'Sharpen width', 0.5, 6, 0.1, 'px', {filter: true, why: noSharp}), tick('Remove single bright specks', L.despeck, c => set({despeck: c})), p('Specks are mostly particles hitting the camera. This can dim a very small comet too.'), row(send, act('Reset filters', back('blur', 'wide', 'cut', 'sharp', 'edge', 'despeck'))));
   } else if (tab === 'Circle') {
     const go = act(circling ? 'Draw on the picture now' : v.draft || v.finds.length ? 'Draw another shape' : 'Draw a shape', () => { circling = !circling; findMsg = ''; v.playing = false; arrange(); }, {id: 'draw', className: v.draft || circling ? '' : 'main'}); go.setAttribute('aria-pressed', circling);
-    const all = views.reduce((a, o) => a + o.finds.length, 0), box = el('textarea', {readOnly: true, rows: 4, value: listText(), ariaLabel: 'Your shapes as text'}), note = p('');
     body.replaceChildren(h3('Think you found something?'), ...(v.finds.length || v.draft ? [] : [p('Draw around it with a finger or the mouse, any shape. Only what is inside your shape gets tested. You can also draw a line along a trail.')]), row(go), ...(circling ? [p('Two fingers zoom while you draw.')] : []), el('div', {id: 'find'}),
       ...(v.finds.length ? [h3('My shapes in this set'), el('div', {id: 'finds'}, ...v.finds.map(o => { const b = act('Show', () => { v.sel = o.id; v.draft = null; findMsg = ''; setFrame(v, o.frame); arrange(); body.scrollTop = 0; }); b.setAttribute('aria-pressed', o.id === v.sel && !v.draft);
         return el('div', {}, el('span', {}, `Frame ${o.frame + 1}`, el('small', {textContent: LABEL[o.known === 'hit' ? (S.finder ? 'track' : 'known') : o.kind]})), b, act('Remove', () => { change(); undid.delete(o.id); if (!views.some(u => u !== v && u.finds.some(q => q.id === o.id))) gone.add(o.id); v.finds = v.finds.filter(u => u !== o); arrange(); })); }))] : []),
       h3('How far to trust it'), p(trustOf(S)), p(hunts(S)),
-      ...(all ? [h3('Copy them'), p('Nothing leaves this page by itself. Copy this list to keep it or share it.'), box, row(act('Copy list', async () => { try { await navigator.clipboard.writeText(box.value); note.textContent = 'Copied.'; } catch { box.focus(); box.select(); note.textContent = 'Copy is blocked here. The list is selected, so copy it from there.'; } })), note] : []));
+      ...sendBox());
     showFind();
   } else {
     const ask = act(asking ? 'Tap the dot in the picture' : 'Tap a dot to check it', () => { asking = !asking; marking = false; arrange(); }); ask.setAttribute('aria-pressed', asking);
     const b = act(marking ? 'Tap the dot in the picture' : `Mark a spot on frame ${v.frame + 1}`, () => { marking = !marking; asking = false; v.playing = false; arrange(); }, {id: 'markit'}); b.setAttribute('aria-pressed', marking);
     body.replaceChildren(h3('Which frames is this dot in?'), row(ask, ...(v.ask ? [act('Clear', () => { v.ask = null; arrange(); })] : [])), el('div', {id: 'dot'}),
-      h3('Is it moving in a straight line?'), row(b, act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), ...(Object.keys(v.marks).length ? [act('Clear marks', () => { change(); v.marks = {}; wiped.add(v.set); arrange(); })] : [])), el('div', {id: 'result'}),
+      h3('Is it moving in a straight line?'), row(b, act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), ...(Object.keys(v.marks).length ? [act('Clear marks', () => { change(); v.marks = {}; wiped.add(v.set); arrange(); })] : [])), el('div', {id: 'result'}), ...sendBox(),
       h3('Test values'), trial('limit', 'Counts as seen above', 1, 30, 0.25, 'x noise'), trial('reach', 'Look this far around it', 0, 15, 0.5, 'px'), trial('need', 'Frames in a row needed', 2, 30, 1, ''), ...(!cam(S).starAt ? [] : [trial('star', 'Call it a star below', 0, 60, 1, 'px an hour')]),
       row(act('Reset test values', () => { change(); v.test = fresh(S); arrange(); })),
       ...(S.truth.length ? [h3(S.finder ? 'The track' : 'The answer'), tick(S.finder ? 'Mark the track' : 'Circle the recorded comet', v.truth, c => { change(); v.truth = c; v.dirty = true; keep(); })] : []));
