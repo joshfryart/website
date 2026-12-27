@@ -230,6 +230,12 @@ function view(id, scale, yaw, pitch, draw) {
     g.globalAlpha = 1;
   };
   v.label = (s, x, y, c) => { g.font = '600 14px Archivo,sans-serif'; g.textAlign = 'left'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.strokeText(s, x + 8, y + 5); g.fillStyle = c || C.ink; g.fillText(s, x + 8, y + 5); };
+  v.tags = (list, dots) => { // names that keep off each other: right of the dot, else left, below or above; one with no room is left out until you zoom in
+    g.font = '600 14px Archivo,sans-serif'; const taken = dots.map(([x, y]) => [x - 5, y - 5, x + 5, y + 5]); v.told = [];
+    for (const { rows, x, y, c, must } of list) { if (x < -20 || y < -20 || x > v.w + 20 || y > v.h + 20) continue; const w = Math.max(...rows.map(s => g.measureText(s).width)), h = rows.length * 17; let first = null;
+      for (const [dx, dy] of [[8, -8], [-8 - w, -8], [8, 6], [-8 - w, 6], [8, 9 - h - 8], [-8 - w, 9 - h - 8], [-w / 2, 10], [-w / 2, -10 - h], [8, 26], [-8 - w, 26], [16, -44], [-16 - w, -44], [16, 44], [-16 - w, 44]]) { const b = [x + dx, y + dy, x + dx + w, y + dy + h]; first ||= b; if (b[0] < 2 || b[2] > v.w - 2 || taken.some(q => b[0] < q[2] + 2 && b[2] > q[0] - 2 && b[1] < q[3] && b[3] > q[1])) continue; first = b; first.ok = true; break; }
+      if (!first.ok && !must) continue; taken.push(first); v.told.push([rows.join(' '), ...first.map(Math.round)]); rows.forEach((s, i) => v.label(s, first[0] - 8, first[1] + 8 + i * 17, c)); }
+  };
   v.dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
   v.path = (pts, c, w, dash) => { g.beginPath(); let pen = false; for (const p of pts) { if (!p) { pen = false; continue; } const q = v.at(...p); pen ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); pen = true; } g.setLineDash(dash || []); g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.setLineDash([]); };
   let want = 0; v.now = () => { want = 0; if (!v.w || !ready) return; v.set(); g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, v.w, v.h); v.stars(); draw(v, g); };
@@ -275,12 +281,13 @@ const all = view('sky', 62, -1.1, .55, (v, g) => {
   g.globalAlpha = 1;
   if (show.rock) for (const c of M.rocks) { if (!M.comet(c, t, p)) continue; const [x, y] = v.at(...p); if (x < -5 || y < -5 || x > v.w + 5 || y > v.h + 5) continue; v.hit.push([x, y, c, false]); put('asteroid', c.name, x, y); diamond(g, x, y, 4); g.fillStyle = C.rock; g.fill(); }
   const s = v.at(0, 0, 0); put('Sun', 'Sun', s[0], s[1]); v.dot(s[0], s[1], Math.max(6, v.scale * .00465), C.sun);
-  const eq = v.at(...E);
-  for (const [k, col, a] of M.PLANETS) { const q = v.at(...pos[k]); put('planet', k, q[0], q[1]); if (k !== 'Earth' && a * v.scale < 7) continue; v.dot(q[0], q[1], k === 'Earth' ? 5 : 3.5, col); if (k === 'Earth' || v.scale * a > 40) v.label(k, q[0], q[1], k === 'Earth' ? C.ink : col); }
-  let stack = 18; const riders = [];
-  for (const k of M.CRAFT) { if (!pos[k]) continue; const q = v.at(...pos[k]); put('craft', k, q[0], q[1]); if (Math.hypot(q[0] - eq[0], q[1] - eq[1]) < 26) { riders.push(k); continue; } g.fillStyle = C.meas; g.fillRect(q[0] - 3.5, q[1] - 3.5, 7, 7); v.label(k, q[0], q[1], C.meas); }
-  if (riders.length) { g.font = '600 14px Archivo,sans-serif'; const rows = ['with ' + riders[0]]; for (const k of riders.slice(1)) { const i = rows.length - 1, more = rows[i] + ', ' + k; if (eq[0] + 14 + g.measureText(more).width > v.w && eq[0] < v.w) { rows[i] += ','; rows.push(k); } else rows[i] = more; } rows.forEach((s, i) => v.label(s, eq[0], eq[1] + stack + i * 17, C.meas)); }
-  if (chosen && chosen.ch.length) { const c = chosen, h = M.comet(c, t); v.path(trail(c), C.sun, 1.6); if (h) { const q = v.at(...h); g.strokeStyle = C.sun; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 9, 0, 7); g.stroke(); v.label(c.name, q[0] + 4, q[1], C.sun); put('chosen', c.name, q[0], q[1]); } }
+  const eq = v.at(...E), names = [], spots = [s];
+  for (const [k, col, a] of M.PLANETS) { const q = v.at(...pos[k]); put('planet', k, q[0], q[1]); if (k !== 'Earth' && a * v.scale < 7) continue; v.dot(q[0], q[1], k === 'Earth' ? 5 : 3.5, col); spots.push(q); if (k === 'Earth' || v.scale * a > 40) names.push({ rows: [k], x: q[0], y: q[1], c: k === 'Earth' ? C.ink : col, must: k === 'Earth', o: k === 'Earth' ? 1 : 4 }); }
+  const riders = [];
+  for (const k of M.CRAFT) { if (!pos[k]) continue; const q = v.at(...pos[k]); put('craft', k, q[0], q[1]); if (Math.hypot(q[0] - eq[0], q[1] - eq[1]) < 26) { riders.push(k); continue; } g.fillStyle = C.meas; g.fillRect(q[0] - 3.5, q[1] - 3.5, 7, 7); spots.push(q); names.push({ rows: [k], x: q[0], y: q[1], c: C.meas, o: 2 }); }
+  if (riders.length) { g.font = '600 14px Archivo,sans-serif'; const rows = ['with ' + riders[0]]; for (const k of riders.slice(1)) { const i = rows.length - 1, more = rows[i] + ', ' + k; if (eq[0] + 14 + g.measureText(more).width > v.w && eq[0] < v.w) { rows[i] += ','; rows.push(k); } else rows[i] = more; } names.push({ rows, x: eq[0], y: eq[1], c: C.meas, o: 3 }); }
+  if (chosen && chosen.ch.length) { const c = chosen, h = M.comet(c, t); v.path(trail(c), C.sun, 1.6); if (h) { const q = v.at(...h); g.strokeStyle = C.sun; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 9, 0, 7); g.stroke(); spots.push(q); names.push({ rows: [c.name], x: q[0], y: q[1], c: C.sun, must: true, o: 0 }); put('chosen', c.name, q[0], q[1]); } }
+  v.tags(names.sort((a, b) => a.o - b.o), spots); drawn.told = v.told;
   $('date0').textContent = (today() ? 'Today, ' : '') + when(t, 1); $('count0').textContent = `${near} comets inside Jupiter’s orbit, ${sure} well placed` + (show.rock ? `, and ${M.rocks.length} known asteroids` : ''); facts();
 });
 all.when = () => t;
