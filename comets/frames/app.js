@@ -216,10 +216,12 @@ async function load(id) {
    Two kinds of set are only fetched when asked for: NASA's known comets (kc-0082, and kc-0082-c for the close-up) and the
    photos added each day (day-20261226-0, 6 hours to a set). Each one is a single file: a small sky picture, then the frames. */
 const STORE = 'https://joshfryart.github.io/comet-photos/', FARID = /^(kc-\d{4}(-c)?|day-\d{8}-\d)$/, MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-const FOUND = {easy: 'Easy to see', seen: 'Can be seen', faint: 'Faint', off: 'Light beside the listed place', turned: 'Light on the opposite side', unsure: 'Unsure, empty sky was as bright', none: 'Not seen where listed', few: 'Too few frames to check'};
-const far = {known: null, days: null, rows: [], show: 'easy', find: '', most: 12, more: false, opening: ''}, sum = a => a.reduce((p, q) => p + q, 0);
+// These say what the test measured, not what a person sees. 'bright' = 12 or more frames and a stack at least 140 times the noise
+const FOUND = {bright: 'Strongest in the test', easy: 'Strong in the test', seen: 'Medium in the test', faint: 'Weak in the test', off: 'Light beside the listed place', turned: 'Light on the opposite side', unsure: 'Unsure, empty sky was as bright', none: 'Nothing measured where listed', few: 'Too few frames to check'};
+const far = {known: null, days: null, rows: [], show: 'bright', find: '', most: 12, more: false, opening: ''}, sum = a => a.reduce((p, q) => p + q, 0);
 const pull = async p => { const r = await fetch(STORE + p, window.AbortSignal?.timeout ? {signal: AbortSignal.timeout(25000)} : {}); if (!r.ok) throw Error(r.status); return r; };
-const farRows = () => far.known ??= pull('known/index.json').then(r => r.json()).then(j => far.rows = j.rows.sort((a, b) => a[6] - b[6])).catch(e => { far.known = null; throw e; });
+const kind = (k, z, n) => k === 'easy' && z >= 140 && n >= 12 ? 'bright' : k;
+const farRows = () => far.known ??= pull('known/index.json').then(r => r.json()).then(j => far.rows = j.rows.map(r => (r[4] = kind(r[4], r[5], r[3]), r)).sort((a, b) => a[6] - b[6])).catch(e => { far.known = null; throw e; });
 const farDays = () => { // read again after 10 minutes, since new photos come in
   const now = Math.floor(Date.now() / 6e5); if (far.days?.at === now) return far.days.got;
   const got = pull('daily/index.json?' + now).then(r => r.json()).then(j => { for (const d of j.days) for (const b of d.blocks) {
@@ -232,8 +234,8 @@ const farDays = () => { // read again after 10 minutes, since new photos come in
 async function ensure(id) { // know enough about a set to open it
   if (sets.has(id)) return;
   if (id.startsWith('day-')) { await farDays(); if (!sets.has(id)) throw Error('gone'); return; }
-  const c = 'cmt' + id.slice(3, 7), b = await (await pull(`known/clips/${c}.bin`)).arrayBuffer(), n = new DataView(b).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
-  const [x, y, w, h] = m.box, one = {name: c, craft: 'soho', camera: 'SOHO C2', far: true, note: `Already reported. ${FOUND[m.label] || ''}`, n: m.n, mx: m.mx, k: m.k, got: 0, times: m.t.map(t => Date.parse(t + 'Z')), disc: DISC}, whole = sum(m.fsizes);
+  const c = 'cmt' + id.slice(3, 7), [b, list] = await Promise.all([pull(`known/clips/${c}.bin`).then(r => r.arrayBuffer()), farRows().catch(() => [])]), n = new DataView(b).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  const [x, y, w, h] = m.box, one = {name: c, craft: 'soho', camera: 'SOHO C2', far: true, note: `Already reported. ${FOUND[list.find(r => r[0] === c)?.[4] || m.label] || ''}`, n: m.n, mx: m.mx, k: m.k, got: 0, times: m.t.map(t => Date.parse(t + 'Z')), disc: DISC}, whole = sum(m.fsizes);
   sets.set('kc-' + c.slice(3), {...one, have: [], url: `known/full/${c}.bin?${whole}`, W: 1024, H: 1024, sizes: m.fsizes, total: whole, truth: m.p, mid: MID, pair: `kc-${c.slice(3)}-c`});
   sets.set(`kc-${c.slice(3)}-c`, {...one, have: [], name: c + ' close-up', cut: m.box, url: `known/clips/${c}.bin`, skip: 4 + n, W: w, H: h, sizes: [m.fsizes[0], ...m.sizes], sky: `known/full/${c}.bin?${whole}`, total: whole + 4 + n + sum(m.sizes), truth: m.p.map(p => p && [p[0] - x, p[1] - y]), mid: [MID[0] - x, MID[1] - y], pair: 'kc-' + c.slice(3)});
 }
