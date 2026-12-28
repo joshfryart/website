@@ -44,7 +44,7 @@ const tried = S => S.own || S.cam !== 'ccor1' || S.W === 640, missOf = S => S.fa
 const trustOf = S => S.far ? 'Not measured on these squeezed pictures. The limits were set on 52 known comets in cleaner SOHO pictures, so take its answers here as a hint only.' : tried(S) ? cam(S).trust : 'Not measured on GOES-19 pictures of this size. It uses the limits set on smaller GOES-19 pictures, with background stars taken out first, so take its answers here as a hint only.';
 const hunts = S => { const n = Math.max(S.W, S.H), q = n >= 700 ? 4 : n >= 350 ? 2 : 1, [a, b] = !S.own && cam(S).fast || [6 * q, 25.2 * q]; return `It looks for things that move ${Math.round(a)} to ${Math.round(b)} pixels an hour. It can miss a comet that is slower or faster than that.`; };
 const fresh = S => ({...TEST, star: cam(S).below || TEST.star});
-const KIND = {known: 'Known comet', star: 'Star', unexplained: 'Unexplained'}, kindOf = S => KIND[S.label] + (S.who ? ', ' + S.who : ''), scoreOf = S => S.score ? 'Score ' + S.score : 'No score given', low = t => t[0].toLowerCase() + t.slice(1);
+const KIND = {known: 'Known comet', star: 'Star', unexplained: 'Unexplained', ai: 'Flagged by AI, not confirmed as a comet'}, kindOf = S => KIND[S.label] + (S.who ? ', ' + S.who : ''), scoreOf = S => S.ai ? `${S.n} photos` : S.score ? 'Score ' + S.score : 'No score given', low = t => t[0].toLowerCase() + t.slice(1);
 const VERDICT = {comet: 'Looks like a comet', not: 'Not a comet', unsure: 'Not sure'};
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 const DOTS = {src: 'sub', blur: 0.7, wide: 5, sharp: 0, edge: 1.6, despeck: false};
@@ -150,7 +150,7 @@ window.claude?.hot?.snapshot?.(save);
 
 /* ---- workers: each set lives in one of them ---- */
 const pool = Array.from({length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))}, () => {
-  const w = new Worker('worker.js?v=20261227e'); w.busy = 0; w.load = 0;
+  const w = new Worker('worker.js?v=20261228a'); w.busy = 0; w.load = 0;
   w.onmessage = e => heard(w, e.data);
   w.onerror = e => { for (const v of views) v.msg = 'The picture engine stopped: ' + (e.message || 'could not start'); views.forEach(paintMsg); };
   return w;
@@ -167,11 +167,11 @@ function heard(w, m) {
     }
     pump();
   } else if (m.type === 'ready') { S.range = m.range; S.ready = true; pump(); }
-  else if (m.type === 'have') { S.have[m.f] = true; views.forEach(v => v.set === m.id && (v.dirty = true)); pump(); if (tab === 'Circle' && pickedView()?.set === m.id) showFind(); }
+  else if (m.type === 'have') { S.have[m.f] = true; views.forEach(v => v.set === m.id && (v.dirty = true)); pump(); if (tab === 'Circle' && pickedView()?.set === m.id) showFind(); if (S.ai && tab === 'Track' && pickedView()?.set === m.id) showAi(); }
   else if (m.type === 'judging') { if (testing?.tag === m.tag) { testing.done = m.done; testing.total = m.total; showFind(); } }
   else if (m.type === 'judged') judged(m);
-  else if (m.type === 'adding') { if (adding?.tag === m.tag) { adding.done = m.done; showTest(); } }
-  else if (m.type === 'added') { if (adding?.tag === m.tag) { const a = adding; adding = null; a.v.added = {key: a.key, r: m.r}; showTest(); } }
+  else if (m.type === 'adding') { if (adding?.tag === m.tag) { adding.done = m.done; showTest(); showAi(); } }
+  else if (m.type === 'added') { if (adding?.tag === m.tag) { const a = adding; adding = null; a.v[a.ai ? 'aiAdded' : 'added'] = {key: a.key, r: m.r}; showTest(); showAi(); } }
   else if (m.type === 'starring' || m.type === 'stars') {
     if (!S) return;
     if (m.type === 'stars') { S.stars = m; S.finding = null; for (const v of views) if (v.set === m.id) v.dirty = true; } else S.finding = m;
@@ -188,7 +188,7 @@ function heard(w, m) {
     if (m.was === 'layer') { w.busy--; waiting.delete(m.key + '|' + m.f); pump(); }
     if (m.was === 'stars') { if (S) { S.stars = {v: null, text: m.text}; S.finding = null; for (const v of views) if (v.set === m.id) paintMsg(v); starNote?.(); } }
     else if (m.was === 'judge') { testing = null; findMsg = 'The test stopped: ' + m.text; showFind(); }
-    else if (m.was === 'addup') { const a = adding; adding = null; if (a) a.v.added = {key: a.key, bad: m.text}; showTest(); }
+    else if (m.was === 'addup') { const a = adding; adding = null; if (a) a.v[a.ai ? 'aiAdded' : 'added'] = {key: a.key, bad: m.text}; showTest(); showAi(); }
     else if (m.was === 'import') { sets.delete(m.id); $('libmsg').textContent = m.text + '.'; }
     else for (const v of views) if (v.set === m.id) { v.msg = 'A frame failed to load: ' + m.text; paintMsg(v); }
   }
@@ -582,6 +582,19 @@ function addBox(v, S, F) {
   else o.push(...addSay(v, S, F, got.r));
   return [el('div', {id: 'added'}, ...o)];
 }
+/* the same sums along the path the AI gave, bends and all */
+function showAi() {
+  const v = pickedView(), box = $('aiadd'), S = v && sets.get(v.set); if (!box || !S?.ai) return;
+  const got = v.aiAdded, busy = adding?.v === v && adding.ai, ready = S.have.filter(Boolean).length >= S.n, o = [h3('Add all photos together')];
+  if (!got) o.push(p('The dot is too faint to see in most single photos. This slides every photo along its path and adds them up.'),
+    el('button', {type: 'button', className: 'main', id: 'aigo', textContent: !ready ? 'Photos still loading' : busy ? `Adding photo ${Math.min(S.n, adding.done + 1)} of ${S.n}` : adding ? 'Busy with another line' : 'Add all photos together', disabled: !ready || !!adding, onclick: () => { adding = {v, ai: true, tag: ++addNo, key: 'ai', done: 0}; S.worker.postMessage({type: 'addup', id: v.set, tag: adding.tag, times: S.times, mid: S.mid, disc: S.disc, marked: [], path: S.truth, line: {x: 0, y: 0, vx: 0, vy: 0, t0: 0}}); showAi(); }}));
+  else if (got.bad) o.push(p('That did not work: ' + got.bad + '.'));
+  else { const a = got.r.all, luck = a.lines < 60 ? 'There is too little clear sky here to compare with chance.' : a.beat ? `${a.beat} of ${a.lines} nearby paths did as well or better.` : `None of ${a.lines} nearby paths did as well.`;
+    o.push(el('p', {className: 'say', textContent: `${photos(a.c)} add up to ${times(a.s)}. ${luck}`}),
+      el('div', {className: 'shots'}, ...[[got.r.pics.all, 'The dot’s path'], [got.r.pics.near, 'An ordinary path nearby']].filter(q => q[0]).map(([d, t]) => el('figure', {}, shotOf(d, got.r.w, t), el('figcaption', {textContent: t})))),
+      p('The AI picked this path because it adds up bright. So this only repeats what the AI saw. It is not extra proof, and it does not show what the dot is.')); }
+  box.replaceChildren(el('div', {id: 'added'}, ...o));
+}
 const times = x => x.toFixed(1) + ' times the noise', photos = n => n === 1 ? '1 photo' : n + ' photos';
 function addVerdict(b) { // from the photos not marked. The limits were set on 28 known comets, then tried once on 60 others: yes on 82 of 120 marked lines, on 0 of 120 random lines and wrongly on 1 of 109 lines through chance dots
   if (!b || b.c < 3) return 'few'; if (b.lines < 60) return 'edge';
@@ -607,6 +620,7 @@ function addSay(v, S, F, r) {
   const d = S.finder ? [] : S.truth.flatMap((q, f) => q ? [Math.hypot(q[0] - F.at(f)[0], q[1] - F.at(f)[1])] : []).sort((q, w) => q - w);
   if (d.length && d[d.length >> 1] < 8) o.push(p('This line follows the comet that is already recorded for this set.'));
   o.push(p(kind === 'light' ? 'It shows that something moves this way. It does not show what it is. A star, planet, gas or a comet can all do this, so check the other camera and the lists. In our test about 1 in 100 lines through chance dots also got a yes.' : 'This does not prove the spot is empty. A faint comet, or marks a few pixels off, can look the same. ' + MISSED));
+  if (S.ai) o.push(p('An AI picked this dot because its path adds up bright. If your line follows it, a yes only repeats what the AI saw.'));
   if (S.timed === false) o.push(p('These files carry no times. If photos were not taken evenly, the add-up smears.'));
   return o;
 }
@@ -789,7 +803,7 @@ function build(v) {
   ui.pic = el('div', {className: 'pic'}, ui.cv, ui.ov, ui.load);
   ui.scrub.oninput = () => { choose(v); v.playing = false; playIcon(); const f = +ui.scrub.value; for (const o of scopeAll ? views.filter(o => o.set === v.set) : [v]) { o.playing = false; setFrame(o, f); } pump(); keep(); };
   ui.box = el('article', {className: 'tile', onclick: () => choose(v)}, ui.pic,
-    el('div', {className: 'cap'}, el('b', {textContent: S.name}), ui.when), ui.keys, ui.scrub,
+    el('div', {className: 'cap'}, el('b', {textContent: S.name}), ui.when), ...(S.ai ? [el('p', {className: 'ai', textContent: KIND.ai})] : []), ui.keys, ui.scrub,
     el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), ...(S.pair ? [el('button', {className: 'swap', textContent: S.cut ? 'Whole picture' : 'Close-up', title: S.cut ? 'Swap to the whole picture' : 'Swap to the close-up, for faint ones', onclick: e => { e.stopPropagation(); swapFar(v); }})] : []), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
   touch(v); caption(v); paintMsg(v); return ui.box;
 }
@@ -952,16 +966,17 @@ function panel() {
     const on = S.truth.flatMap((q, f) => q ? [f] : []), a = on[0], b = on[on.length - 1], hours = (S.times[b] - S.times[a]) / 36e5, vx = (S.truth[b][0] - S.truth[a][0]) / hours, vy = (S.truth[b][1] - S.truth[a][1]) / hours;
     const N = notes[S.finder] || {}, msg = p(kept.id === S.finder ? kept.text : ''), store = o => { notes = readNotes(); notes[S.finder] = {...notes[S.finder], ...o, at: Date.now()}; if (!notes[S.finder].v && !notes[S.finder].note) delete notes[S.finder]; kept = {id: S.finder, text: saveNotes() ? 'Kept on this device.' : 'This browser would not keep it. Copy it before you close the page.'}; msg.textContent = kept.text; };
     const box = el('textarea', {id: 'note', rows: 3, maxLength: 2000, value: N.note || '', placeholder: 'Your note', ariaLabel: 'Your note on this track'}); box.oninput = () => store({note: box.value});
-    const say = {known: S.who ? '' : 'A known comet.', star: 'The finder thinks this is a star.', unexplained: 'Unexplained. The finder saw it move, and it has not been matched to anything known.'}[S.label];
+    const say = {known: S.who ? '' : 'A known comet.', star: 'The finder thinks this is a star.', ai: 'An AI flagged this dot. It is not confirmed as a comet.', unexplained: 'Unexplained. The finder saw it move, and it has not been matched to anything known.'}[S.label];
     const zoomTo = act(v.zoom > 1 ? 'Whole picture' : 'Zoom to the track', () => { if (v.zoom > 1) v.zoomAt(1); else { const q = S.truth[v.frame] || S.guess?.[v.frame] || S.truth[on[on.length >> 1]]; v.zoomAt(4); v.cx = q[0] / S.W; v.cy = q[1] / S.H; v.zoomAt(4); } panel(); });
     const list = el('textarea', {readOnly: true, rows: 4, value: verdictText(), ariaLabel: 'Your verdicts as text'}), copied = p('');
     body.replaceChildren(h3(`${S.name}, ${low(kindOf(S))}`), p([say, S.note].filter(Boolean).join(' ')),
       p(`${S.camera}, ${S.day}. ${scoreOf(S)}. It goes ${Math.hypot(vx, vy).toFixed(0)} pixels an hour, ${way(vx, vy)}, in frames ${a + 1} to ${b + 1}.`),
       tick('Mark the track', v.truth, c => { change(); v.truth = c; v.dirty = true; keep(); }), ...(S.guess?.some(Boolean) ? [p('Solid ring: where the finder has it. Dashed ring: the same line carried on, a guess.')] : []), ...(S.rep?.some(Boolean) ? [p(`White ring: the path the finder measured. Blue square: where the person reported it, in frames ${S.rep.flatMap((q, f) => q ? [f + 1] : []).join(', ')}.`)] : []),
-      row(act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), zoomTo),
+      row(act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), zoomTo), ...(S.ai ? [el('div', {id: 'aiadd'})] : []),
       h3('Your verdict'), chips(VERDICT, N.v, k => { store({v: (notes[S.finder] || {}).v === k ? '' : k}); panel(); }), box, msg,
       p('Verdicts and notes stay in this browser on this device. They do not reach your other devices, and clearing browser data erases them.'),
       ...(Object.keys(notes).length ? [h3('Copy them'), p('Copy this list to keep it or share it.'), list, row(act('Copy verdicts', async () => { list.value = verdictText(); try { await navigator.clipboard.writeText(list.value); copied.textContent = 'Copied.'; } catch { list.focus(); list.select(); copied.textContent = 'Copy is blocked here. The list is selected, so copy it from there.'; } })), copied] : []));
+    if (S.ai) showAi();
   } else if (tab === 'Look') {
     const plus = act('Layer another look on top', () => layer({}, ['Rainbow trail', 'Heat', 'Frame change', 'Sky removed'].find(n => !pile(v).some(a => nameOf(a.look) === n)) || 'Heat'), {id: 'plus', disabled: v.over.length >= MOST - 1});
     const say = p(starText(S)), others = views.length > 1 ? [h3('Copy a setup into this set'), row(...views.map((o, i) => o === v ? null : act(`From ${i + 1}. ${sets.get(o.set).name}`, () => { change(); takeSetup(v, o); arrange(); })).filter(Boolean)), p('Takes its layers, colours, filters, grey stars and test values. Shapes, marks, zoom and the Sun cover stay as they are.')] : [];
@@ -1010,14 +1025,15 @@ function panel() {
 function drawLib() {
   const line = ([id, S]) => {
     const n = views.filter(v => v.set === id).length, N = S.finder && notes[S.finder], open = n ? `. ${n} open` : '';
-    return el('div', {}, el('span', {}, el('b', {textContent: S.finder ? `${S.rank}. ${kindOf(S)}` : S.name}), ...(S.finder
+    return el('div', {}, el('span', {}, el('b', {textContent: S.finder && !S.ai ? `${S.rank}. ${kindOf(S)}` : S.name}), ...(S.finder
         ? [el('small', {textContent: `${S.camera}, ${S.day}`}), el('small', {textContent: `${scoreOf(S)}, ${(S.total / 1e6).toFixed(0) || 1} MB${open}`}), ...(N ? [el('small', {className: 'mine', textContent: [VERDICT[N.v], N.note && 'has your note'].filter(Boolean).join(', ')})] : [])]
         : [el('small', {textContent: S.note}), el('small', {textContent: (S.own ? 'Yours' : `${S.n} frames, ${(S.total / 1e6).toFixed(0)} MB`) + open})])),
       ...(n ? [el('button', {textContent: 'Remove', ariaLabel: `Remove one ${S.name}`, onclick: () => { closeView(views.findLast(v => v.set === id)); drawLib(); }})] : []),
       el('button', {textContent: n ? 'Add again' : 'Open', ariaLabel: `${n ? 'Add again' : 'Open'} ${S.name}`, onclick: () => { change(); $('lib').close(); pickSet(id); }}));
   };
-  const all = [...sets].filter(([, S]) => S.n && (S.own || !craft || S.craft === craft)), found = all.filter(([, S]) => S.finder), fresh_ = all.filter(([, S]) => S.fresh && !S.far), soho = !craft || craft === 'soho';
+  const all = [...sets].filter(([, S]) => S.n && (S.own || !craft || S.craft === craft)), found = all.filter(([, S]) => S.finder && !S.ai), dots_ = all.filter(([, S]) => S.ai), fresh_ = all.filter(([, S]) => S.fresh && !S.far), soho = !craft || craft === 'soho';
   $('craft').value = craft; $('freshpart').hidden = !fresh_.length; $('daypart').hidden = $('farpart').hidden = !soho; $('finpart').hidden = !found.length && !finderGone; $('listpart').hidden = !all.some(([, S]) => !S.finder && !S.fresh && !S.far);
+  $('dotpart').hidden = !dots_.length; $('dotlist').replaceChildren(...dots_.map(line));
   $('freshlist').replaceChildren(...fresh_.map(line));
   $('finlist').replaceChildren(...(found.length ? found.map(line) : [el('p', {textContent: finderGone ? 'The finder results did not load. Reload the page.' : 'Nothing yet. The finder has not written any tracks.'})]));
   $('liblist').replaceChildren(...all.filter(([, S]) => !S.finder && !S.fresh && !S.far).map(line));
@@ -1064,7 +1080,7 @@ function pickSet(id) { // looking starts on the rainbow, with the drawing test r
 function to3d(v) {
   const S = sets.get(v.set), t = new Date(S.times[v.frame]).toISOString(), c = EYE[S.cam || 'soho'];
   tell({type: 'see3d', hash: `v1-d${t.replace(/\D/g, '')}${S.d3 ? '-o' + S.d3 : ''}-c${c}`, craft: S.craft,
-    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.fresh ? 'No comet is marked in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
+    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.ai ? 'The dot in them was flagged by AI. It is not confirmed as a comet, so it is not on the 3D map.' : S.fresh ? 'No comet is marked in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
 }
 const HINTS = [
   ['Play the frames. A comet moves in a straight line, a little each frame.', 'Play', () => toggle()],
@@ -1117,6 +1133,7 @@ async function start(d) {
     const day = (s.frames.find(f => f.p) || s.frames[0]).t.slice(0, 10), id = 'f-' + s.id;
     sets.set(id, {finder: s.id, craft: s.cam === 'ccor2' ? 'solar1' : 'goes19', rank: i + 1, name: `Track ${i + 1}`, label: KIND[s.label] ? s.label : 'unexplained', score: s.score, day, camera: s.camera, cam: s.cam, dir: 'finder/' + s.id, who: s.name || '', note: s.note || '', n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), guess: s.frames.map(f => f.g), rep: s.frames.map(f => f.r), mid: s.mid, disc: {ccor1: 230, ccor2: 150}[s.cam] || 0});
   } else finderGone = true; } catch { finderGone = true; }
+  try { const r = await fetch('dots.json?v=20261228a'); if (r.ok) for (const s of await r.json()) sets.set(s.id, {finder: s.id, ai: true, beat: s.beat, of: s.of, craft: s.craft, name: s.name, label: 'ai', score: s.score, day: s.frames[0].t.slice(0, 10), camera: s.camera, cam: s.cam, dir: s.dir, who: '', note: s.note, n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), mid: s.mid, disc: {ccor1: 230, ccor2: 150}[s.cam]}); } catch {}
   try { const r = await fetch('extra.json'); if (r.ok) for (const s of await r.json()) sets.set(s.id, {name: s.name, craft: s.craft, camera: s.camera, cam: s.cam, fresh: s.label === 'fresh', d3: D3[s.id], dir: 'extra/' + s.id, note: s.note, n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.label === 'fresh' ? [] : s.frames.map(f => f.p), mid: s.mid, disc: {ccor1: 180, ccor2: 150, cor2: 80, cor2b: 110}[s.cam] || DISC}); } catch {}
   try { last = mend(JSON.parse(localStorage.getItem(KEY))); } catch {}
   if (!Array.isArray(last?.views)) last = null;

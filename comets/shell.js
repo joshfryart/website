@@ -1,12 +1,12 @@
-/* The page around the two tools. Four places, always one tap away: the 3D map (where it opens, on today), photos not searched yet, known comets, and what changed lately. Up to 3 sets of photos can be open beside them, each in its own frame. */
+/* The page around the two tools. Five places, always one tap away: the 3D map (where it opens, on today), photos not searched yet, dots an AI flagged, known comets, and what changed lately. Up to 3 sets of photos can be open beside them, each in its own frame. */
 {
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
-const NAME = {soho: 'SOHO', goes19: 'GOES-19', solar1: 'SOLAR-1', stereoa: 'STEREO-A', stereob: 'STEREO-B'}, DO = {frames: 'Photos', look: 'Look', space: '3D map'}, MOST = 3, PLACES = {map: '3D map', fresh: 'Unsearched photos', known: 'Known comets', news: 'Updates'};
+const NAME = {soho: 'SOHO', goes19: 'GOES-19', solar1: 'SOLAR-1', stereoa: 'STEREO-A', stereob: 'STEREO-B'}, DO = {frames: 'Photos', look: 'Look', space: '3D map'}, MOST = 3, PLACES = {map: '3D map', fresh: 'Unsearched photos', dots: 'Dots flagged by AI', known: 'Known comets', news: 'Updates'};
 const store = {get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
 const map = {slot: 0, kind: 'space', craft: '', since: Date.now()}; // the one 3D map. It keeps its moment while you are elsewhere, and a reload brings it back to today
-let C = null, views = [], now = null, place = 'map', waiting = null, doomed = null; // now: the map or the open photos on show, or null for a list. place: the last of the four places
+let C = null, views = [], now = null, place = 'map', waiting = null, doomed = null; // now: the map or the open photos on show, or null for a list. place: the last of the five places
 const title = v => v.craft ? NAME[v.craft] : v === map ? 'All comets' : 'Any pictures';
 const post = (v, m) => v.kind === 'space' ? tell3(v, m) : v.frame?.contentWindow?.postMessage({tool: 'comet', ...m}, '*');
 const remember = () => { if (views.length) store.set('comet-tool-views', views.map(({slot, kind, craft}) => ({slot, kind, craft}))); };
@@ -73,13 +73,13 @@ function go(to, back) { if (to === place && (to === 'map' ? now === map : !now))
 function draw() {
   $('start').hidden = !!now; $('stack').hidden = !now; $('bar').hidden = !views.length; document.documentElement.style.setProperty('--top', views.length ? '96px' : '52px');
   for (const b of $('nav').querySelectorAll('button')) b.setAttribute('aria-pressed', (now === map || !now) && b.dataset.to === place);
-  for (const k of ['fresh', 'known', 'news']) $('in-' + k).hidden = k !== place;
+  for (const k of ['fresh', 'dots', 'known', 'news']) $('in-' + k).hidden = k !== place;
   $('tabs').replaceChildren(...views.map(v => {
     const go = el('button', {className: 'go', onclick: () => show(v)}, el('b', {textContent: title(v)}), el('span', {textContent: DO[v.kind]})), on = v === now; go.setAttribute('aria-pressed', on);
     return el('div', {className: 'tab' + (on ? ' on' : '')}, go, ...(on ? [el('button', {className: 'x', ariaLabel: 'Close these photos', onclick: () => ask(v)}, icon('m6 6 12 12M18 6 6 18'))] : []));
   }));
   waitLine(); const v = now === map ? map : null; $('line').textContent = v?.note || ''; $('play').hidden = !v?.day; $('shut').hidden = !v?.note; $('note').hidden = !(v && (v.note || v.day));
-  const old = store.get('comet-tool-views'), kept = Array.isArray(old) && !views.length ? old.filter(o => DO[o?.kind] && o.kind !== 'space' && (!o.craft || NAME[o.craft])).slice(0, MOST) : [], n = place === 'news' ? 0 : kept.length;
+  const old = store.get('comet-tool-views'), kept = Array.isArray(old) && !views.length ? old.filter(o => DO[o?.kind] && o.kind !== 'space' && (!o.craft || NAME[o.craft])).slice(0, MOST) : [], n = place === 'news' || place === 'dots' ? 0 : kept.length;
   $('back').hidden = !n; if (n) { $('back').replaceChildren('Open the photos I had open last time', el('small', {textContent: kept.map(o => `${title(o)}, ${DO[o.kind]}`).join('. ')})); $('back').onclick = () => { views = kept.map((o, i) => ({slot: [1, 2, 3].includes(o.slot) ? o.slot : i + 1, kind: o.kind, craft: o.craft || '', resume: true})); show(views[0]); }; }
 }
 function ask(v) { if (v.own) { doomed = v; $('sure').showModal(); } else close(v); }
@@ -163,6 +163,19 @@ function lists() {
     ...(mine.length ? [el('details', {id: 'mine', open: !!was}, el('summary', {}, el('span', {}, el('b', {textContent: 'Done by you'}), el('small', {textContent: many(mine.length, 'set')})), icon('m6 9 6 6 6-6')), ...mine.map(photo))] : []));
 }
 
+/* ---- dots an AI flagged: unexplained, never called comets ---- */
+function dotCard(o, label, tag) {
+  const utc = s => `${dated(s)}, ${s.slice(11, 16)}`, a = o.cams[0], day = a.t0.slice(0, 10) === a.t1.slice(0, 10), of = o.title.replace(', 2026', '');
+  return el('div', {className: 'dot'}, el(tag, {textContent: o.title}), P(label + '.', 'ai'), P(`${a.t0.slice(11, 16)} to ${day ? a.t1.slice(11, 16) : utc(a.t1)} UTC. ${o.sure}`), ...(o.but ? [P(o.but, 'dim')] : []),
+    el('div', {className: 'adds'}, ...o.cams.map(c => el('figure', {}, el('img', {src: c.pic, width: 61, height: 61, loading: 'lazy', alt: `${c.n} ${NAME[c.craft]} photos added together. The dot is in the middle.`}), el('figcaption', {textContent: `${c.n} ${NAME[c.craft]} photos added. The dot is in the middle.`})))),
+    el('div', {className: 'do'}, ...o.cams.map(c => el('button', {ariaLabel: `Open ${NAME[c.craft]} photos, ${of} dot`, onclick: () => add({kind: 'frames', craft: c.craft, set: c.set})}, `Open ${NAME[c.craft]} photos`, el('small', {textContent: `${many(c.n, 'photo')}, ${c.mb} MB. A ring marks the dot.`})))));
+}
+async function dots() {
+  try { const d = await soon('dots.json?v=20261228a', 20000), now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
+    $('dots').replaceChildren(...now_.map(o => dotCard(o, d.label, 'h2')), ...(old.length ? [el('details', {id: 'olddots'}, el('summary', {}, el('span', {}, el('b', {textContent: `${old.length} more dots`}), el('small', {textContent: 'August to October 2026, flagged by AI too'})), icon('m6 9 6 6 6-6')), ...old.map(o => dotCard(o, d.label, 'h3')))] : []));
+  } catch (e) { console.warn(e); $('dots').replaceChildren(P('The list did not load.'), el('button', {textContent: 'Try again', onclick: dots})); }
+}
+
 /* ---- updates: what the weekly check found ---- */
 const news = Promise.allSettled([soon(STORE + 'updates/updates.json', 4000), soon('updates.json')]).then(a => a.map(r => r.value).filter(u => u?.v === 1).sort((a, b) => a.made < b.made ? 1 : -1)[0] || null); // the newer of the weekly file and the copy that came with this page
 function updates() {
@@ -183,7 +196,7 @@ async function start() {
   const h = () => { const c = location.hash.slice(1).toLowerCase(); if (!/^v[012]-d\d{17}/.test(c)) return false; map.note = ''; map.code = c; map.day = null; if (now === map) go3(map); else show(map); return true; }; addEventListener('hashchange', h); h(); if (now !== map) show(map, true);
   soon('searched.json').then(s => { done = s.days || {}; lists(); }).catch(e => console.warn(e));
   news.then(u => { U = u; updates(); lists(); }); days();
-  const r = await fetch('catalog.json'); if (!r.ok) throw Error(r.status); C = await r.json(); U = await news;
+  dots(); const r = await fetch('catalog.json'); if (!r.ok) throw Error(r.status); C = await r.json(); U = await news;
   for (const [k, n] of [['soho', 'SOHO'], ['solar1', 'SWFO-L1'], ['stereoa', 'STEREO-A']]) { const p = U?.paths?.[n], c = C.craft[k]; if (!p) continue; const e = fromT(p.end ?? p.t0 + (p.p.length - 1) * p.step).slice(0, 16); if (e > c.to) c.to = e; if (e > c.seen1) c.seen1 = e; }
   const last = store.get('comet-tool-craft'), order = Object.keys(NAME); if (NAME[last]) order.unshift(...order.splice(order.indexOf(last), 1));
   $('crafts').replaceChildren(...order.map(row)); $('crafts').children[0].open = true; lists(); draw();

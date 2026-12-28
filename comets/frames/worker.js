@@ -603,10 +603,10 @@ function evenOut(S, f, [X0, Y0, W, H]) { // one piece of a photo: strength over 
 function addUp(m, say = () => {}) {
   const S = sets.get(m.id), n = S.res.length, h = m.times.map(t => (t - m.times[0]) / 36e5), {vx, vy, t0} = m.line; S.mid = m.mid; S.disc = m.disc;
   // only the piece of the picture around the line is worked on, with room for the nearby lines
-  const P = h.map(t => [m.line.x + vx * (t - t0), m.line.y + vy * (t - t0)]); const on = P.filter(([x, y]) => x >= 0 && y >= 0 && x < S.W && y < S.H), pad = ADD.far + ADD.half + 40, span = (k, top) => { const v = on.map(p => p[k]), lo = Math.max(0, Math.floor(Math.min(...v) - pad)); return [lo, Math.min(top, Math.ceil(Math.max(...v) + pad)) - lo]; };
+  const P = m.path || h.map(t => [m.line.x + vx * (t - t0), m.line.y + vy * (t - t0)]); const on = P.filter(([x, y]) => x >= 0 && y >= 0 && x < S.W && y < S.H), pad = ADD.far + ADD.half + 40, span = (k, top) => { const v = on.map(p => p[k]), lo = Math.max(0, Math.floor(Math.min(...v) - pad)); return [lo, Math.min(top, Math.ceil(Math.max(...v) + pad)) - lo]; };
   if (!on.length) throw Error('the line does not cross the picture');
   const [X0, W] = span(0, S.W), [Y0, H] = span(1, S.H), E = []; for (let f = 0; f < n; f++) { E.push(evenOut(S, f, [X0, Y0, W, H])); say(f + 1, n); }
-  const base = P.map(([x, y]) => [x - X0, y - Y0]), marked = m.marked.slice().sort((a, b) => a - b), a = h[marked[0]], b = h[marked[marked.length - 1]];
+  const base = P.map(([x, y]) => [x - X0, y - Y0]), marked = m.marked.slice().sort((a, b) => a - b), a = m.path ? h[0] : h[marked[0]], b = m.path ? h[n - 1] : h[marked[marked.length - 1]];
   const inn = (x, y) => x >= 4 && y >= 4 && x < W - 4 && y < H - 4, some = (x, y) => { x = Math.round(x); y = Math.round(y); return inn(x, y) && E[Math.floor(n / 2)][y * W + x] > 0; };
   // marks can be a little off, so both ends of the line may move by up to 4 pixels. The nearby lines get the same freedom
   // First every second pixel is tried, then the pixels right around the best
