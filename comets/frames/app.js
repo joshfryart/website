@@ -150,7 +150,7 @@ window.claude?.hot?.snapshot?.(save);
 
 /* ---- workers: each set lives in one of them ---- */
 const pool = Array.from({length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))}, () => {
-  const w = new Worker('worker.js?v=20261228a'); w.busy = 0; w.load = 0;
+  const w = new Worker('worker.js?v=20261228b'); w.busy = 0; w.load = 0;
   w.onmessage = e => heard(w, e.data);
   w.onerror = e => { for (const v of views) v.msg = 'The picture engine stopped: ' + (e.message || 'could not start'); views.forEach(paintMsg); };
   return w;
@@ -1133,7 +1133,7 @@ async function start(d) {
     const day = (s.frames.find(f => f.p) || s.frames[0]).t.slice(0, 10), id = 'f-' + s.id;
     sets.set(id, {finder: s.id, craft: s.cam === 'ccor2' ? 'solar1' : 'goes19', rank: i + 1, name: `Track ${i + 1}`, label: KIND[s.label] ? s.label : 'unexplained', score: s.score, day, camera: s.camera, cam: s.cam, dir: 'finder/' + s.id, who: s.name || '', note: s.note || '', n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), guess: s.frames.map(f => f.g), rep: s.frames.map(f => f.r), mid: s.mid, disc: {ccor1: 230, ccor2: 150}[s.cam] || 0});
   } else finderGone = true; } catch { finderGone = true; }
-  try { const r = await fetch('dots.json?v=20261228a'); if (r.ok) for (const s of await r.json()) sets.set(s.id, {finder: s.id, ai: true, beat: s.beat, of: s.of, craft: s.craft, name: s.name, label: 'ai', score: s.score, day: s.frames[0].t.slice(0, 10), camera: s.camera, cam: s.cam, dir: s.dir, who: '', note: s.note, n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), mid: s.mid, disc: {ccor1: 230, ccor2: 150}[s.cam]}); } catch {}
+  try { const r = await fetch('dots.json?v=20261228b'); if (r.ok) for (const s of await r.json()) sets.set(s.id, {finder: s.id, ai: true, beat: s.beat, of: s.of, craft: s.craft, name: s.name, label: 'ai', score: s.score, day: s.frames[0].t.slice(0, 10), camera: s.camera, cam: s.cam, dir: s.dir, who: '', note: s.note, n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.frames.map(f => f.p), mid: s.mid, disc: {ccor1: 230, ccor2: 150}[s.cam]}); } catch {}
   try { const r = await fetch('extra.json'); if (r.ok) for (const s of await r.json()) sets.set(s.id, {name: s.name, craft: s.craft, camera: s.camera, cam: s.cam, fresh: s.label === 'fresh', d3: D3[s.id], dir: 'extra/' + s.id, note: s.note, n: s.frames.length, W: s.W, H: s.H, mx: s.mx, k: s.k, sizes: s.sizes, total: s.bytes, got: 0, have: [], times: s.frames.map(f => Date.parse(f.t + 'Z')), truth: s.label === 'fresh' ? [] : s.frames.map(f => f.p), mid: s.mid, disc: {ccor1: 180, ccor2: 150, cor2: 80, cor2b: 110}[s.cam] || DISC}); } catch {}
   try { last = mend(JSON.parse(localStorage.getItem(KEY))); } catch {}
   if (!Array.isArray(last?.views)) last = null;

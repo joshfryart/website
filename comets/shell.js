@@ -171,7 +171,7 @@ function dotCard(o, label, tag) {
     el('div', {className: 'do'}, ...o.cams.map(c => el('button', {ariaLabel: `Open ${NAME[c.craft]} photos, ${of} dot`, onclick: () => add({kind: 'frames', craft: c.craft, set: c.set})}, `Open ${NAME[c.craft]} photos`, el('small', {textContent: `${many(c.n, 'photo')}, ${c.mb} MB. A ring marks the dot.`})))));
 }
 async function dots() {
-  try { const d = await soon('dots.json?v=20261228a', 20000), now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
+  try { const d = await soon('dots.json?v=20261228b', 20000), now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
     $('dots').replaceChildren(...now_.map(o => dotCard(o, d.label, 'h2')), ...(old.length ? [el('details', {id: 'olddots'}, el('summary', {}, el('span', {}, el('b', {textContent: `${old.length} more dots`}), el('small', {textContent: 'August to October 2026, flagged by AI too'})), icon('m6 9 6 6 6-6')), ...old.map(o => dotCard(o, d.label, 'h3')))] : []));
   } catch (e) { console.warn(e); $('dots').replaceChildren(P('The list did not load.'), el('button', {textContent: 'Try again', onclick: dots})); }
 }
