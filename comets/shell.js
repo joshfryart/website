@@ -40,13 +40,13 @@ function first(o) {
 let S3 = null; // the one 3D viewer: host, api once it is open, ready once something is drawn
 function space() {
   if (S3) return; const host = el('div', {id: 'space3'}), me = S3 = {host, api: null, ready: false, got: 0, all: 0, bad: '', shown: null}; $('stack').hidden = false; host.classList.add('on'); $('stack').append(host);
-  const tell = m => { if (S3 !== me) return; if (m.type === 'load') { me.got = m.got; me.all = m.all; } else if (!me.ready) me.bad ||= String(m.text).slice(0, 160).replace(/\.?$/, '.'); waitLine(); };
+  const tell = m => { if (S3 !== me) return; if (m.type === 'dot') { if (m.go === 'overlay') overlay(m.key, 'map'); else dotPhotos(m.key); return; } if (m.type === 'load') { me.got = m.got; me.all = m.all; } else if (!me.ready) me.bad ||= String(m.text).slice(0, 160).replace(/\.?$/, '.'); waitLine(); };
   const begin = () => {
     if (S3 !== me) return; try { me.api = openSpace(host, 'https://joshfry.art/comets/', tell, news); } catch (e) { console.error(e); tell({type: 'oops', text: e.message}); return; }
     me.api.base.then(code => { me.base = code; if (now?.kind === 'space') go3(now); let n = 0; const look = () => { if (S3 !== me || me.ready) return; if (now?.kind !== 'space') { setTimeout(look, 300); return; }
       let lit = false; try { lit = me.api.seen(); } catch (e) { me.bad ||= e.message; } if (lit || ++n === 12) { me.ready = true; if (!lit) { now.note = '3D may be blank. Please send a picture of this line. ' + me.api.plain(); now.hold = Date.now() + 9e8; draw(); } waitLine(); } else setTimeout(look, 300); }; setTimeout(look, 60); }).catch(e => tell({type: 'oops', text: e.message}));
   };
-  if (window.openSpace) begin(); else { const s = el('script', {src: 'space/builtin.js?v=20261227c'}); s.onload = begin; s.onerror = () => { s.remove(); tell({type: 'oops', text: 'The file builtin.js did not load'}); }; document.head.append(s); }
+  if (window.openSpace) begin(); else { const s = el('script', {src: 'space/builtin.js?v=20261229a'}); s.onload = begin; s.onerror = () => { s.remove(); tell({type: 'oops', text: 'The file builtin.js did not load'}); }; document.head.append(s); }
 }
 function go3(v) { if (!S3?.base) return; S3.shown = v; S3.api.viewer.openCode(v.code || S3.base); S3.was = ''; } // puts a view's own moment on the one viewer
 function tell3(v, m) { if (m.type === 'go') { v.code = m.hash; if (v === now) go3(v); } else if (m.type === 'wake') go3(v); else if (m.type === 'sleep' && S3?.base) { S3.api.rest(); if (S3.shown === v) v.code = S3.api.viewer.code(); S3.shown = null; } }
@@ -78,7 +78,7 @@ function draw() {
     const go = el('button', {className: 'go', onclick: () => show(v)}, el('b', {textContent: title(v)}), el('span', {textContent: DO[v.kind]})), on = v === now; go.setAttribute('aria-pressed', on);
     return el('div', {className: 'tab' + (on ? ' on' : '')}, go, ...(on ? [el('button', {className: 'x', ariaLabel: 'Close these photos', onclick: () => ask(v)}, icon('m6 6 12 12M18 6 6 18'))] : []));
   }));
-  waitLine(); const v = now === map ? map : null; $('line').textContent = v?.note || ''; $('play').hidden = !v?.day; $('shut').hidden = !v?.note; $('note').hidden = !(v && (v.note || v.day));
+  waitLine(); const v = now === map ? map : null; $('line').textContent = v?.note || ''; $('play').hidden = !v?.day; $('shut').hidden = !v?.note; $('note').hidden = !(v && (v.note || v.day)); $('from').hidden = !(v?.note && v.back); $('from').textContent = v?.back?.kind ? 'Back to photos' : 'Back to AI dots';
   const old = store.get('comet-tool-views'), kept = Array.isArray(old) && !views.length ? old.filter(o => DO[o?.kind] && o.kind !== 'space' && (!o.craft || NAME[o.craft])).slice(0, MOST) : [], n = place === 'news' || place === 'dots' ? 0 : kept.length;
   $('back').hidden = !n; if (n) { $('back').replaceChildren('Open the photos I had open last time', el('small', {textContent: kept.map(o => `${title(o)}, ${DO[o.kind]}`).join('. ')})); $('back').onclick = () => { views = kept.map((o, i) => ({slot: [1, 2, 3].includes(o.slot) ? o.slot : i + 1, kind: o.kind, craft: o.craft || '', resume: true})); show(views[0]); }; }
 }
@@ -88,7 +88,7 @@ function close(v) { // closing goes back to the place you came from
   if (now !== v) { draw(); return; } now = null; show(place === 'map' ? map : null, true); $('say').textContent = `Closed. ${PLACES[place]}`; if (place === 'fresh') lists();
 }
 function see(o) { // o: code, and maybe craft and note. Puts a moment on the 3D map and goes there
-  Object.assign(map, {craft: o.craft || '', note: o.note || '', code: o.code, noted: o.code.slice(4, 16), hold: Date.now() + 1500, day: null}); if (now === map) go3(map); show(map);
+  Object.assign(map, {craft: o.craft || '', note: o.note || '', code: o.code, back: o.back || null, noted: o.code.slice(4, 16), hold: Date.now() + 1500, day: null}); if (now === map) go3(map); show(map);
 }
 function add(o) { // o: kind, craft, and maybe set
   const same = views.find(v => v.kind === o.kind && v.craft === o.craft);
@@ -101,9 +101,10 @@ for (const b of $('nav').querySelectorAll('button')) b.onclick = () => go(b.data
 $('again').onclick = () => { if (now) again(now); }; $('anyway').onclick = () => { if (now) { (now.kind === 'space' ? S3 : now).ready = true; waitLine(); } };
 $('fullx').onclick = () => { waiting = null; $('full').close(); };
 $('surey').onclick = () => { $('sure').close(); if (doomed) close(doomed); doomed = null; }; $('suren').onclick = () => { doomed = null; $('sure').close(); };
+$('from').onclick = () => { const b = map.back; if (b && views.includes(b)) show(b); else { go('dots'); toCard(); } };
 $('shut').onclick = () => { if (now) now.note = ''; draw(); };
 $('play').onclick = () => { if (now?.day) add({kind: 'frames', craft: now.dayCraft, set: now.day}); };
-addEventListener('popstate', e => { const s = e.state; if (!s && /^#v/i.test(location.hash)) return; const v = s?.at === 'view' && views.find(v => v.slot === s.slot); if (v) show(v, true); else { const to = PLACES[s?.at] ? s.at : place; place = to; show(to === 'map' ? map : null, true); if (to === 'fresh') days(); } });
+addEventListener('popstate', e => { const s = e.state; if (!s && /^#v/i.test(location.hash)) return; const v = s?.at === 'view' && views.find(v => v.slot === s.slot); if (v) show(v, true); else { const to = PLACES[s?.at] ? s.at : place; place = to; show(to === 'map' ? map : null, true); if (to === 'fresh') days(); if (to === 'dots') toCard(); } });
 document.addEventListener('visibilitychange', () => { // a page left open overnight: if nobody moved the date, it follows the day
   if (document.hidden || !S3?.base) return; const was = S3.base.match(/-d(\d{17})/)?.[1], t = stamp(); if (!was || was.slice(0, 8) === t.slice(0, 8)) return;
   const code = (S3.shown === map ? S3.api.viewer.code() : map.code) || S3.base, still = code.includes('-d' + was.slice(0, 12)); S3.base = S3.base.replace(was, t); if (still) { map.code = code.replace(/-d\d{17}/, '-d' + t); if (now === map) go3(map); }
@@ -117,6 +118,7 @@ function hear(v, m) {
   else if (m.type === 'blank') { v.bad ||= `It loaded but drew nothing. Picture size ${m.w} by ${m.h}. ${String(m.more || '').slice(0, 160)}.`; waitLine(); }
   else if (m.type === 'ready') { v.ready = true; v.bad = ''; waitLine(); if (v !== now) post(v, {type: 'sleep'}); }
   else if (m.type === 'own') v.own = !!m.own;
+  else if (m.type === 'see3d' && m.key) dot3(m.key, v);
   else if (m.type === 'see3d') see({craft: m.craft, code: String(m.hash), note: String(m.line)});
   else if (m.type === 'at') {
     v.code = m.code; if (v.note && m.d.slice(0, 12) !== v.noted && Date.now() > (v.hold || 0)) v.note = '';
@@ -164,14 +166,28 @@ function lists() {
 }
 
 /* ---- dots an AI flagged: unexplained, never called comets ---- */
+let AI = [], at3 = [], lastDot = ''; // the cards, and what was measured about each dot for the map
+const keyOf = o => o.cams[0].set.split('-')[1], SAW = {clear: 'clear', weak: 'weak', blank: 'no clear sign', none: 'took no photos then', cant: 'can’t tell', no: 'not checked'};
+const seenBy = d => d.goes === 'clear' ? 'Clear in 2 cameras' : d.goes === 'weak' ? 'Clear in 1 camera, weak in a 2nd' : 'Clear in 1 camera only';
+async function dot3(key, back) { // the 3D map, with this dot on it, at the middle of its own hours
+  lastDot = key; await dotsIn; const d = at3.find(d => d.key === key); if (!d) { see({code: `v0-d${stamp()}`, note: 'The places of the AI dots did not load. Reload the page to try again.'}); return; }
+  see({code: `v0-d${stamp(Date.parse(fromT(d.tm)))}-k${key}`, back: back || {at: 'dots'}, note: `${d.title} dot, flagged by AI. ${seenBy(d)}. ` + (d.D ? 'Its distance is measured.' : 'Its distance is not known, only its direction.')});
+}
+function dotPhotos(key) { const o = AI.find(o => keyOf(o) === key), c = o?.cams[0]; if (c) { lastDot = key; add({kind: 'frames', craft: c.craft, set: c.set}); } }
+function overlay(key, from) { try { history.replaceState(history.state, '', `#${from}-${key}`); } catch {} location.href = `overlay/#${key}`; } // the address remembers where you were, so Back returns there
+function toCard() { const c = lastDot && document.getElementById('dot-' + lastDot); if (!c) return; const more = c.closest('details'); if (more) more.open = true; c.scrollIntoView({block: 'start'}); }
 function dotCard(o, label, tag) {
   const utc = s => `${dated(s)}, ${s.slice(11, 16)}`, a = o.cams[0], day = a.t0.slice(0, 10) === a.t1.slice(0, 10), of = o.title.replace(', 2026', '');
-  return el('div', {className: 'dot'}, el(tag, {textContent: o.title}), P(label + '.', 'ai'), P(`${a.t0.slice(11, 16)} to ${day ? a.t1.slice(11, 16) : utc(a.t1)} UTC. ${o.sure}`), ...(o.but ? [P(o.but, 'dim')] : []),
+  const k = keyOf(o), d = at3.find(d => d.key === k);
+  return el('div', {className: 'dot', id: 'dot-' + k}, el(tag, {textContent: o.title}), P(label + '.', 'ai'), P(`${a.t0.slice(11, 16)} to ${day ? a.t1.slice(11, 16) : utc(a.t1)} UTC. ${o.sure}`),
+    ...(d ? [el('div', {className: 'eyes'}, el('b', {textContent: seenBy(d)}), el('small', {textContent: `SOLAR-1 clear. GOES-19 ${SAW[d.goes]}. SOHO C3 ${SAW[d.soho]}.`}))] : []), ...(o.but ? [P(o.but, 'dim')] : []),
     el('div', {className: 'adds'}, ...o.cams.map(c => el('figure', {}, el('img', {src: c.pic, width: 61, height: 61, loading: 'lazy', alt: `${c.n} ${NAME[c.craft]} photos added together. The dot is in the middle.`}), el('figcaption', {textContent: `${c.n} ${NAME[c.craft]} photos added. The dot is in the middle.`})))),
-    el('div', {className: 'do'}, ...o.cams.map(c => el('button', {ariaLabel: `Open ${NAME[c.craft]} photos, ${of} dot`, onclick: () => add({kind: 'frames', craft: c.craft, set: c.set})}, `Open ${NAME[c.craft]} photos`, el('small', {textContent: `${many(c.n, 'photo')}, ${c.mb} MB. A ring marks the dot.`})))));
+    el('div', {className: 'do'}, ...(d ? [el('button', {ariaLabel: `See the ${of} dot in 3D`, onclick: () => dot3(k)}, 'See it in 3D', el('small', {textContent: d.D ? `Distance measured: about ${d.D.toFixed(2)} times Earth to Sun.` : 'Only its direction. The distance is not known.'})),
+      ...(d.goes === 'none' ? [] : [el('button', {ariaLabel: `Overlay both cameras, ${of} dot`, onclick: () => { lastDot = k; overlay(k, 'dots'); }}, 'Overlay both cameras', el('small', {textContent: 'Lined up on the stars, never on the dot.'}))])] : []), ...o.cams.map(c => el('button', {ariaLabel: `Open ${NAME[c.craft]} photos, ${of} dot`, onclick: () => add({kind: 'frames', craft: c.craft, set: c.set})}, `Open ${NAME[c.craft]} photos`, el('small', {textContent: `${many(c.n, 'photo')}, ${c.mb} MB. A ring marks the dot.`})))));
 }
-async function dots() {
-  try { const d = await soon('dots.json?v=20261228b', 20000), now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
+let dotsIn = null; const dots = () => dotsIn = dots_();
+async function dots_() {
+  try { const [d, a] = await Promise.all([soon('dots.json?v=20261229a', 20000), soon('space/dots3d.json?v=20261229a', 20000).catch(e => { console.warn(e); return []; })]); AI = d.dots; at3 = a; const now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
     $('dots').replaceChildren(...now_.map(o => dotCard(o, d.label, 'h2')), ...(old.length ? [el('details', {id: 'olddots'}, el('summary', {}, el('span', {}, el('b', {textContent: `${old.length} more dots`}), el('small', {textContent: 'August to October 2026, flagged by AI too'})), icon('m6 9 6 6 6-6')), ...old.map(o => dotCard(o, d.label, 'h3')))] : []));
   } catch (e) { console.warn(e); $('dots').replaceChildren(P('The list did not load.'), el('button', {textContent: 'Try again', onclick: dots})); }
 }
@@ -192,11 +208,11 @@ function updates() {
     el('p', {className: 'dim'}, 'Read from ', el('a', {href: 'https://ssd.jpl.nasa.gov/', textContent: 'NASA’s Jet Propulsion Laboratory', target: '_blank', rel: 'noopener'}), ' and the ', el('a', {href: 'https://sungrazer.nrl.navy.mil/plain-text-reports', textContent: 'Sungrazer project’s reports', target: '_blank', rel: 'noopener'}), '.'));
 }
 async function start() {
-  try { history.replaceState({at: 'map'}, ''); } catch {} // 3D first, on today. It loads while the lists are read
-  const h = () => { const c = location.hash.slice(1).toLowerCase(); if (!/^v[012]-d\d{17}/.test(c)) return false; map.note = ''; map.code = c; map.day = null; if (now === map) go3(map); else show(map); return true; }; addEventListener('hashchange', h); h(); if (now !== map) show(map, true);
+  dots(); try { history.replaceState({at: /^#dots-/.test(location.hash) ? 'dots' : 'map'}, ''); } catch {} // 3D first, on today. It loads while the lists are read
+  const h = () => { const c = location.hash.slice(1).toLowerCase(), k = c.match(/^(dots|map|photos)-([a-z0-9]+)$/); if (k) { lastDot = k[2]; if (k[1] === 'dots') { dotsIn.then(() => { place = 'dots'; show(null, true); toCard(); }); } else if (k[1] === 'map') dot3(k[2]); else dotsIn.then(() => dotPhotos(k[2])); return k[1] !== 'photos'; } if (!/^v[012]-d\d{17}/.test(c)) return false; map.note = ''; map.code = c; map.day = null; if (now === map) go3(map); else show(map); return true; }; addEventListener('hashchange', h); if (!h()) { if (now !== map) show(map, true); }
   soon('searched.json').then(s => { done = s.days || {}; lists(); }).catch(e => console.warn(e));
   news.then(u => { U = u; updates(); lists(); }); days();
-  dots(); const r = await fetch('catalog.json'); if (!r.ok) throw Error(r.status); C = await r.json(); U = await news;
+  const r = await fetch('catalog.json'); if (!r.ok) throw Error(r.status); C = await r.json(); U = await news;
   for (const [k, n] of [['soho', 'SOHO'], ['solar1', 'SWFO-L1'], ['stereoa', 'STEREO-A']]) { const p = U?.paths?.[n], c = C.craft[k]; if (!p) continue; const e = fromT(p.end ?? p.t0 + (p.p.length - 1) * p.step).slice(0, 16); if (e > c.to) c.to = e; if (e > c.seen1) c.seen1 = e; }
   const last = store.get('comet-tool-craft'), order = Object.keys(NAME); if (NAME[last]) order.unshift(...order.splice(order.indexOf(last), 1));
   $('crafts').replaceChildren(...order.map(row)); $('crafts').children[0].open = true; lists(); draw();

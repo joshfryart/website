@@ -30,6 +30,7 @@ details{border-block:1px solid var(--line);margin:0 0 14px}summary{min-height:48
 #six{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}#six button{padding:0;width:100%;height:auto;aspect-ratio:1;border-width:2px;overflow:hidden;background:#000}#six canvas{width:100%;display:block}#six .right{border-color:var(--sun)}#six .wrong{border-color:#ff7b6b}
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 6px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}th{color:var(--dim);font-weight:500}
 ul{padding-left:20px;margin:0 0 12px}li{margin:0 0 6px}a{color:var(--ink)}.back{display:inline-flex;align-items:center;min-height:44px}
+.btn{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;font-weight:500;line-height:1.2;background:var(--lift);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px}
 </style></head><body><main>
 <p style="margin:0 0 6px"><a class="back" href="../">‹ Comet tool</a></p>
 <h1>See the faint dots</h1>
@@ -37,6 +38,7 @@ ul{padding-left:20px;margin:0 0 12px}li{margin:0 0 6px}a{color:var(--ink)}.back{
 <p>One photo is too noisy to show these dots. So follow the dot and add the photos up. The noise fades and the dot stays. Tap one, then press Play.</p>
 <div class="strip" id="strip" role="group" aria-label="Pick a dot"></div>
 <div class="head"><button id="prev" aria-label="Previous dot">‹</button><div><h3 id="name">Loading</h3><small id="see"></small></div><button id="next" aria-label="Next dot">›</button></div>
+<div class="row" id="more" hidden><a class="btn" id="to3d">See it in 3D</a><a class="btn" id="toOver">Overlay both cameras</a></div>
 <div class="row" id="cams" role="group" aria-label="Camera"></div>
 <div class="row" role="group" aria-label="View"><button id="mAdd" aria-pressed="true">Hold it still</button><button id="mSky" aria-pressed="false">Watch it move</button></div>
 <div id="wait" role="progressbar" aria-label="Photos ready"><i></i></div>
@@ -66,4 +68,4 @@ ul{padding-left:20px;margin:0 0 12px}li{margin:0 0 6px}a{color:var(--ink)}.back{
 <p class="dim">Nothing is drawn in or made brighter on the dot. Every spot in a picture gets the same treatment. The yellow marks only show when you ask for them. Known comets are labelled where our search found them, so one could be missing a label.</p>
 <p class="dim">Photos: NOAA, SOLAR-1 (CCOR-2) and GOES-19 (CCOR-1).</p></section>
 </main>
-<script src="core.js?v=20261228c"></script><script src="page.js?v=20261228c"></script></body></html>
+<script src="core.js?v=20261228c"></script><script src="page.js?v=20261229a"></script></body></html>

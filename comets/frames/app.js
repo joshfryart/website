@@ -23,6 +23,9 @@ const SPOT = {
   'Stars blacked out': {look: PRESETS['Sky removed'], on: ['soho', 'ccor1'], say: 'Known comets stood out more often this way in a test on GOES-19 and slightly more often on SOHO. It is not shown to find new comets.'},
   'Your GOES-19 look': {look: {...PRESETS['Sky removed'], map: 'rainbow', contrast: 5}, on: ['ccor1'], say: 'Rainbow by strength, contrast 5, stars blacked out. Known comets stood out more often this way in a test on GOES-19, once zoomed in. It can also hide a faint one, and it is not shown to find new comets.'},
 };
+/* His own one-tap look, on every camera. Stars stay in, so a bright light can be a star. */
+const FAINT = 'Faint comet view';
+SPOT[FAINT] = {look: {...PRESETS['Sky removed'], map: 'time', contrast: 5, gamma: 3, span: 105, fade: 1}, stars: false, say: 'Shows weaker light. In a test it brought out the AI dots more often than the normal look, but not known faint comets, and empty sky got about ten times more specks. One speck means little. Follow one that keeps moving.'};
 const SRC = {plain: 'Plain', sub: 'Sky removed', diff: 'Change since last frame'};
 const MAPS = {grey: 'Grey', orange: 'Orange', heat: 'Heat', rainbow: 'Rainbow by strength', time: 'Rainbow by time'};
 const MID = [512, 514], DISC = 160; // middle and size of the disc that blocks the Sun
@@ -952,8 +955,9 @@ function panel() {
   const noSky = L.src === 'plain' && ['No effect on Plain. Switch to Sky removed', {src: 'sub'}], noHue = L.map === 'grey' && ['No effect on Grey. Switch to Rainbow by strength', {map: 'rainbow'}];
   const noSpan = !['time', 'rainbow'].includes(L.map) && ['Only for the rainbows. Switch to Rainbow by strength', {map: 'rainbow'}], noSharp = !L.sharp && ['No effect until Sharpen is above 0. Set it to 1', {sharp: 1}];
   const now = nameOf(L), num = v.lay + 1;
-  const spots = Object.keys(SPOT).filter(k => !S.own && SPOT[k].on.includes(S.cam || 'soho')), same = k => { const q = {...BASE, ...SPOT[k].look}; return v.stars.on && !v.stars.amt && Object.keys(q).every(a => a === 'disc' || q[a] === L[a]); }, spot = spots.find(same);
-  const tap = k => { change(); Object.assign(L, SPOT[k] ? {...BASE, ...SPOT[k].look} : look(k), {disc: L.disc}); if (SPOT[k]) v.stars = {on: true, amt: 0}; else if (spot) v.stars.on = false; arrange(); };
+  const spots = Object.keys(SPOT).filter(k => !S.own && (SPOT[k].on?.includes(S.cam || 'soho') ?? true)), same = k => { const q = {...BASE, ...SPOT[k].look}; return (SPOT[k].stars === false ? !v.stars.on || !v.stars.amt : v.stars.on && !v.stars.amt) && Object.keys(q).every(a => a === 'disc' || q[a] === L[a]); }, spot = spots.find(same);
+  const tap = k => { change(); Object.assign(L, SPOT[k] ? {...BASE, ...SPOT[k].look} : look(k), {disc: L.disc}); if (SPOT[k] && SPOT[k].stars !== false) v.stars = {on: true, amt: 0}; else if (spot || SPOT[k]) v.stars.on = false; arrange(); };
+  const faint = () => { if (S.own) return []; const on = spot === FAINT, b = act(FAINT, () => tap(on ? 'Sky removed' : FAINT), {id: 'faint', className: 'wide'}); b.setAttribute('aria-pressed', on); return [row(b), ...(on ? [tick('Hide the stars too', v.stars.on, c => { change(); v.stars = {on: c, amt: 0}; arrange(); }), p(SPOT[FAINT].say)] : [])]; };
   const layer = (o, name) => { if (v.over.length >= MOST - 1) return; change(); v.over.push({look: look(name), amt: 1, on: true, mode: 'add', ...o}); v.lay = v.over.length; arrange(); };
   const peel = i => { change(); if (i) v.over.splice(i - 1, 1); else stack(v.over); v.lay = Math.max(0, Math.min(v.over.length, v.lay > i ? v.lay - 1 : v.lay)); arrange(); };
   const stack = a => { const disc = v.look.disc; v.look = {...a[0].look, disc}; v.base = {amt: a[0].amt, on: a[0].on}; v.over = a.slice(1); }; // bottom first
@@ -969,7 +973,7 @@ function panel() {
     const say = {known: S.who ? '' : 'A known comet.', star: 'The finder thinks this is a star.', ai: 'An AI flagged this dot. It is not confirmed as a comet.', unexplained: 'Unexplained. The finder saw it move, and it has not been matched to anything known.'}[S.label];
     const zoomTo = act(v.zoom > 1 ? 'Whole picture' : 'Zoom to the track', () => { if (v.zoom > 1) v.zoomAt(1); else { const q = S.truth[v.frame] || S.guess?.[v.frame] || S.truth[on[on.length >> 1]]; v.zoomAt(4); v.cx = q[0] / S.W; v.cy = q[1] / S.H; v.zoomAt(4); } panel(); });
     const list = el('textarea', {readOnly: true, rows: 4, value: verdictText(), ariaLabel: 'Your verdicts as text'}), copied = p('');
-    body.replaceChildren(h3(`${S.name}, ${low(kindOf(S))}`), p([say, S.note].filter(Boolean).join(' ')),
+    body.replaceChildren(h3(`${S.name}, ${low(kindOf(S))}`), ...faint(), p([say, S.note].filter(Boolean).join(' ')),
       p(`${S.camera}, ${S.day}. ${scoreOf(S)}. It goes ${Math.hypot(vx, vy).toFixed(0)} pixels an hour, ${way(vx, vy)}, in frames ${a + 1} to ${b + 1}.`),
       tick('Mark the track', v.truth, c => { change(); v.truth = c; v.dirty = true; keep(); }), ...(S.guess?.some(Boolean) ? [p('Solid ring: where the finder has it. Dashed ring: the same line carried on, a guess.')] : []), ...(S.rep?.some(Boolean) ? [p(`White ring: the path the finder measured. Blue square: where the person reported it, in frames ${S.rep.flatMap((q, f) => q ? [f + 1] : []).join(', ')}.`)] : []),
       row(act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), zoomTo), ...(S.ai ? [el('div', {id: 'aiadd'})] : []),
@@ -987,7 +991,7 @@ function panel() {
         const x = act('', () => peel(i), {className: 'mv', ariaLabel: `Remove layer ${i + 1}`, title: 'Remove'}); x.append(icon('close'));
         return el('div', {}, el('label', {className: 'tick'}, on), b, mv(1, 'up'), mv(-1, 'down'), x); }).reverse())] : []), row(plus),
       ...(many ? [...pile(v).map((a, i) => value('amt' + (i + 1), `${i + 1}. ${nameOf(a.look)}, strength`, 0, 1, 0.05, '%', () => a.own.amt, x => { const was = a.own.amt; a.own.amt = x; redo(); if (!was !== !x) { drawKeys(v); pump(); } }, {mul: 100})).reverse(), ...(v.lay ? [h3(`How layer ${num} mixes in`), chips(MODES, O.mode, k => { change(); O.mode = k; arrange(); })] : [])] : []),
-      h3(many ? `Look of layer ${num}` : 'Ready-made looks'), chips(Object.fromEntries([...Object.keys(PRESETS), ...spots].map(k => [k, k])), spot || now, tap), ...(S.far ? [p('These pictures are squeezed to load fast. That leaves square patches, which show as weak colour in the rainbow and strength looks. A patch with straight edges is not light from the sky. Squeezing can also hide a faint comet.')] : []), ...(spot ? [p(SPOT[spot].say)] : []), ...swap(), h3('Picture'), chips(SRC, L.src, k => set({src: k})),
+      h3(many ? `Look of layer ${num}` : 'Ready-made looks'), chips(Object.fromEntries([...spots.filter(k => k === FAINT), ...Object.keys(PRESETS), ...spots.filter(k => k !== FAINT)].map(k => [k, k])), spot || now, tap), ...(S.far ? [p('These pictures are squeezed to load fast. That leaves square patches, which show as weak colour in the rainbow and strength looks. A patch with straight edges is not light from the sky. Squeezing can also hide a faint comet.')] : []), ...(spot ? [p(SPOT[spot].say)] : []), ...swap(), h3('Picture'), chips(SRC, L.src, k => set({src: k})),
       value('trail', 'Trail', 0, S.n, 1, 'frames', () => Math.min(L.trail, S.n), x => { L.trail = Math.round(x); redo(); pump(); }),
       value('zoom', 'Zoom', 1, 16, 0.1, 'x', () => v.zoom, x => v.zoomAt(x)),
       value('speed', 'Speed', 0.1, 20, 0.1, 'x, hours of sky a second', () => v.speed, x => { v.speed = x; speedBox(); keep(); }),
@@ -1079,8 +1083,9 @@ function pickSet(id) { // looking starts on the rainbow, with the drawing test r
 }
 function to3d(v) {
   const S = sets.get(v.set), t = new Date(S.times[v.frame]).toISOString(), c = EYE[S.cam || 'soho'];
+  if (S.ai) { tell({type: 'see3d', key: String(S.id || v.set).split('-')[1]}); return; }
   tell({type: 'see3d', hash: `v1-d${t.replace(/\D/g, '')}${S.d3 ? '-o' + S.d3 : ''}-c${c}`, craft: S.craft,
-    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.ai ? 'The dot in them was flagged by AI. It is not confirmed as a comet, so it is not on the 3D map.' : S.fresh ? 'No comet is marked in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
+    line: `From ${FROM[S.craft]} frames, ${t.slice(0, 10)} ${t.slice(11, 16)} UTC. ` + (S.d3 ? 'Its comet is picked.' : S.fresh ? 'No comet is marked in these frames.' : 'This comet is not on the 3D map. It was watched too briefly for a published orbit.') + (c === 'c3' ? ' The frames are camera C2. This view is the wider C3.' : '')});
 }
 const HINTS = [
   ['Play the frames. A comet moves in a straight line, a little each frame.', 'Play', () => toggle()],

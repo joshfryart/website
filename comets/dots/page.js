@@ -69,6 +69,7 @@ const words2 = () => item().kind === 'dot' ? words[item().see] : item().kind ===
 function faces() {
   const t = item(); $('name').textContent = t.title; $('see').textContent = words2(); $('but').textContent = t.kind === 'dot' && t.but ? 'What speaks against it: ' + t.but : ''; if (t.key === 'aug02') $('but').textContent += ' It shows in the first half of the photos and not in the second half.';
   [...$('strip').children].forEach((b, k) => { const on = k === S.i; b.setAttribute('aria-pressed', on); if (on) $('strip').scrollTo?.({left: b.offsetLeft - 60, behavior: still ? 'auto' : 'smooth'}); });
+  $('more').hidden = t.kind !== 'dot'; $('to3d').href = `../#map-${t.key}`; $('toOver').href = `../overlay/#${t.key}`; $('toOver').hidden = t.key === 'sep05'; if (t.key && t.kind === 'dot') try { history.replaceState(null, '', '#' + t.key); } catch {}
   $('cams').hidden = t.cams.length < 2; $('cams').replaceChildren(...t.cams.map((c, k) => { const b = document.createElement('button'); b.textContent = `${c.craft}, ${c.mb} MB`; b.setAttribute('aria-pressed', k === S.cam); b.onclick = () => open(S.i, k); return b; }));
   $('twoCams').hidden = t.cams.length < 2; $('both').replaceChildren(...(t.cams.length > 1 ? t.cams : []).map(c => { const f = document.createElement('figure'), k = document.createElement('canvas'), p = quickPic(c.quick); k.width = k.height = 244; paint(k, p, N, N, 6.2); const l = document.createElement('figcaption'), b = document.createElement('b'); b.textContent = c.craft; l.append(b, `${c.t.length} photos. ${say(p, c.known && near0(c))}`); f.append(k, l); return f; }));
 }
@@ -102,7 +103,7 @@ $('tab').innerHTML = [['1', 3, 4, '1.4%'], ['8', 19, 20, '1.5%'], ['16', 21, 24,
 (async () => {
   try {
     const [a, b] = await Promise.all(['see.json', 'quick.bin'].map(async f => { const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); return f === 'see.json' ? r.json() : new Uint8Array(await r.arrayBuffer()); })); items = a; quick = b;
-    $('strip').replaceChildren(...items.map((t, k) => { const e = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 122; paint(c, quickPic(t.cams[0].quick), N, N, 6.2); e.append(c, t.title); e.onclick = () => open(k); return e; })); newGame(); await open(0);
+    $('strip').replaceChildren(...items.map((t, k) => { const e = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 122; paint(c, quickPic(t.cams[0].quick), N, N, 6.2); e.append(c, t.title); e.onclick = () => open(k); return e; })); newGame(); await open(Math.max(0, items.findIndex(t => t.key === location.hash.slice(1))));
   } catch (e) { $('name').textContent = 'This did not load'; $('see').textContent = e.message; }
 })();
 }
