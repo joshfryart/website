@@ -40,3 +40,11 @@ dialog{overflow-y:auto}
 .shots figcaption{font-size:14px;line-height:1.25;margin-top:4px;color:var(--dim)}
 /* One full-width button, his own look */
 .chips .wide{flex:1 1 100%;min-height:48px;font-weight:600}
+/* save a view as a GIF */
+.acts .save{order:10}
+#saver{width:min(520px,calc(100vw - 16px))}#saver fieldset{border:0;margin:0;padding:0}#saver fieldset:disabled{opacity:.5}
+#savepic{display:block;width:auto;max-width:100%;max-height:46vh;margin:0 auto 8px;border-radius:8px;background:#000;cursor:crosshair;touch-action:manipulation}
+#saver .row label{display:flex;justify-content:space-between;gap:10px}#saver .row small{text-align:right;font-variant-numeric:tabular-nums}
+.pickrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.pickrow select{min-height:44px;font-size:16px;max-width:65%}
+#saver progress{width:100%;height:10px;accent-color:var(--sun);margin:8px 0}#savesum,#savesay{color:var(--ink)!important}#savesay:empty{display:none}
+#saveres img{display:block;max-width:100%;max-height:50vh;margin:0 auto 10px;border-radius:8px}

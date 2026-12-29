@@ -313,7 +313,7 @@ function takeSetup(to, from) {
 }
 
 /* ---- which layers are wanted, nearest first ---- */
-const waiting = new Set(); let needed = new Set();
+const waiting = new Set(); let needed = new Set(), saving = null; // saving: the frames a GIF needs next
 function window_(v, L = v.look) { // frames that make up the trail, oldest first
   const S = sets.get(v.set), a = [];
   if (!L.trail) return [v.frame];
@@ -330,6 +330,7 @@ function pump() {
     if (!layers.has(key + '|' + f) && !waiting.has(key + '|' + f)) want.push({rank, S, id, p, f, key});
   };
   needed = new Set();
+  for (const c of saving || []) { const S = sets.get(c.set); if (S.ready) for (const {look: L} of shown(c)) for (const f of window_(c, L)) add(c === saving[0] ? -2 : -1, S, c.set, L, f); } // a GIF being saved goes first
   views.forEach((v, i) => {
     const S = sets.get(v.set); if (!S?.ready) return;
     const near = i === picked ? 0 : 1;
@@ -482,7 +483,7 @@ function render(v, S, L, size) { // one look as a picture, or null while its fra
   return out;
 }
 function overlay(v, S) {
-  const c = v.ui.ov, k = devicePixelRatio || 1, size = Math.round(v.ui.pic.clientWidth * k); if (!size) return;
+  const c = v.ui.ov, k = v.save ? v.save / 420 : devicePixelRatio || 1, size = v.save || Math.round(v.ui.pic.clientWidth * k); if (!size) return; // v.save: drawn for a saved picture that is this wide
   if (c.width !== size) c.width = c.height = size;
   const g = c.getContext('2d'); g.clearRect(0, 0, size, size);
   const {s, x0, y0} = geo(v, S, size), at = (x, y) => [(x + 0.5 - x0) * s, (y + 0.5 - y0) * s];
@@ -492,7 +493,7 @@ function overlay(v, S) {
   if (v.truth && S.truth[v.frame]) ring(at(...S.truth[v.frame]), 13, '#fff');
   else if (v.truth && S.guess?.[v.frame]) ring(at(...S.guess[v.frame]), 13, '#fff', [3, 4]);
   if (v.truth && S.rep?.[v.frame]) { const [x, y] = at(...S.rep[v.frame]), h = 9 * k; for (const [wide, col] of [[4, '#000a'], [2, '#5fd3ff']]) { g.setLineDash([]); g.beginPath(); g.moveTo(x - h, y - h); g.lineTo(x + h, y - h); g.lineTo(x + h, y + h); g.lineTo(x - h, y + h); g.closePath(); g.lineWidth = wide * k; g.strokeStyle = col; g.stroke(); } }
-  if (tab === 'Circle' && v === pickedView()) {
+  if (v.save || tab === 'Circle' && v === pickedView()) {
     const big = (c, col, dash = []) => {
       if (!c.p) return ring(at(c.x, c.y), c.r * s / k, col, dash);
       g.beginPath(); c.p.forEach((a, i) => i ? g.lineTo(...at(...a)) : g.moveTo(...at(...a))); if (!c.line) g.closePath();
@@ -791,6 +792,11 @@ function tick(t) {
   requestAnimationFrame(tick);
 }
 
+/* ---- save a view as a GIF in a zip, see save.js ---- */
+const saver = CometSave.viewer({el, sets, layers, shown, pile, window_, filterKey, render, blend, overlay, fit, gap, nameOf, kindOf, SRC, MAPS, MODES, load, pump,
+  stamp: (S, f) => stamp(S, f), asleep: () => asleep, want: a => { saving = a; }, say: (v, t) => { v.msg = t; paintMsg(v); setTimeout(() => { if (v.msg === t) { v.msg = ''; paintMsg(v); } }, 4000); },
+  places: async id => { const k = id.startsWith('kc-') ? 'known' : 'where'; if (!places[k] && !/^(own|day-)/.test(id)) try { const r = await fetch(PLACES[k] + '?v=20261227d'); if (r.ok) places[k] = await r.json(); } catch {} return places; }});
+
 /* ---- tiles ---- */
 const ICON = {
   adjust: 'M4 6h8.2a3 3 0 0 1 5.6 0H20v2h-2.2a3 3 0 0 1-5.6 0H4zM4 16h2.2a3 3 0 0 1 5.6 0H20v2h-8.2a3 3 0 0 1-5.6 0H4z',
@@ -807,7 +813,7 @@ function build(v) {
   ui.scrub.oninput = () => { choose(v); v.playing = false; playIcon(); const f = +ui.scrub.value; for (const o of scopeAll ? views.filter(o => o.set === v.set) : [v]) { o.playing = false; setFrame(o, f); } pump(); keep(); };
   ui.box = el('article', {className: 'tile', onclick: () => choose(v)}, ui.pic,
     el('div', {className: 'cap'}, el('b', {textContent: S.name}), ui.when), ...(S.ai ? [el('p', {className: 'ai', textContent: KIND.ai})] : []), ui.keys, ui.scrub,
-    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), ...(S.pair ? [el('button', {className: 'swap', textContent: S.cut ? 'Whole picture' : 'Close-up', title: S.cut ? 'Swap to the whole picture' : 'Swap to the close-up, for faint ones', onclick: e => { e.stopPropagation(); swapFar(v); }})] : []), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
+    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), ...(S.pair ? [el('button', {className: 'swap', textContent: S.cut ? 'Whole picture' : 'Close-up', title: S.cut ? 'Swap to the whole picture' : 'Swap to the close-up, for faint ones', onclick: e => { e.stopPropagation(); swapFar(v); }})] : []), el('button', {className: 'swap save', textContent: 'Save as GIF', title: 'Save this view as a GIF, with pictures and settings, in one zip', onclick: e => { e.stopPropagation(); choose(v); for (const o of views) o.playing = false; playIcon(); saver.open(v); }}), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
   touch(v); caption(v); paintMsg(v); return ui.box;
 }
 const clock = t => new Date(t).toISOString().slice(11, 16);
@@ -838,7 +844,7 @@ function arrange(typing) {
   if (!views.length) st.append(blank());
   const auto = phone ? (views.length > 1 ? 2 : 1) : views.length > 3 || innerWidth > 1300 && views.length > 2 ? 3 : Math.max(1, Math.min(2, views.length));
   st.style.setProperty('--n', cols || auto); st.classList.toggle('solo', one);
-  st.style.setProperty('--fit', Math.max(200, st.clientHeight - (phone && document.body.classList.contains('adj') ? 63 : 130) - 52 * (pickedView() ? shown(pickedView()).filter(a => a.look.map === 'time' || a.look.map === 'rainbow').length : 0)) + 'px');
+  st.style.setProperty('--fit', Math.max(200, st.clientHeight - (phone && document.body.classList.contains('adj') ? 63 : 175) - 52 * (pickedView() ? shown(pickedView()).filter(a => a.look.map === 'time' || a.look.map === 'rainbow').length : 0)) + 'px');
   views.forEach(drawKeys);
   views.forEach((v, i) => { v.ui.box.classList.toggle('on', i === picked); v.ui.pic.classList.toggle('grab', v.zoom > 1 || (marking || asking || circling) && i === picked); v.dirty = true; });
   $('s-all').setAttribute('aria-pressed', scopeAll); $('s-one').setAttribute('aria-pressed', !scopeAll);
