@@ -48,3 +48,6 @@ dialog{overflow-y:auto}
 .pickrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.pickrow select{min-height:44px;font-size:16px;max-width:65%}
 #saver progress{width:100%;height:10px;accent-color:var(--sun);margin:8px 0}#savesum,#savesay{color:var(--ink)!important}#savesay:empty{display:none}
 #saveres img{display:block;max-width:100%;max-height:50vh;margin:0 auto 10px;border-radius:8px}
+/* find possible comets */
+.acts .seek{order:8;background:var(--sun);color:#1a1500;font-weight:600}.acts .seek:hover{background:var(--sun);color:#1a1500}
+#seek progress{width:100%;height:10px;accent-color:var(--sun);margin:8px 0}#seek .one{border-top:1px solid var(--line);padding:10px 0 2px}#seek .one b{color:#ff9d5c;font-size:17px}#seek ul{margin:0 0 12px;padding-left:20px;line-height:1.4}#seek .shots{grid-template-columns:repeat(2,1fr)}#seek .big{font-size:20px;font-weight:600;line-height:1.25;color:var(--ink)}#seek .main{width:100%;min-height:48px}

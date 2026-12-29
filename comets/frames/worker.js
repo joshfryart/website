@@ -470,10 +470,10 @@ function drift(Z, m, [lo, hi]) { // in shrunk pixels a minute
   const [x, y] = out; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) trial(x + a * 0.0025, y + b * 0.0025);
   return best > 0 ? out : null;
 }
-function starless(Z, m, v) {
+function starless(Z, m, v, only) {
   const {w, h} = Z[0], n = Z.length;
-  return Z.map((F, i) => {
-    const o = new Float32Array(w * h), near = m.map((t, j) => [Math.abs(j - i), j]).filter(a => a[0]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(a => { const dx = v[0] * (m[a[1]] - m[i]), dy = v[1] * (m[a[1]] - m[i]), ix = Math.floor(dx), iy = Math.floor(dy); return {z: Z[a[1]].z, ix, iy, fx: dx - ix, fy: dy - iy}; }), t = new Float32Array(8);
+  return (only === undefined ? Z : [Z[only]]).map((F, i) => {
+    if (only !== undefined) i = only; const o = new Float32Array(w * h), near = m.map((t, j) => [Math.abs(j - i), j]).filter(a => a[0]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(a => { const dx = v[0] * (m[a[1]] - m[i]), dy = v[1] * (m[a[1]] - m[i]), ix = Math.floor(dx), iy = Math.floor(dy); return {z: Z[a[1]].z, ix, iy, fx: dx - ix, fy: dy - iy}; }), t = new Float32Array(8);
     for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p++) {
       let c = 0; for (const a of near) { const X = x + a.ix, Y = y + a.iy; if (X < 0 || Y < 0 || X >= w - 1 || Y >= h - 1) continue; const q = Y * w + X, u = (a.z[q] * (1 - a.fx) + a.z[q + 1] * a.fx) * (1 - a.fy) + (a.z[q + w] * (1 - a.fx) + a.z[q + w + 1] * a.fx) * a.fy; let j = c++; while (j && t[j - 1] > u) { t[j] = t[j - 1]; j--; } t[j] = u; }
       const s = c > 3 ? (t[(c - 1) >> 1] + t[c >> 1]) / 2 : 0; o[p] = s > 3.5 ? Math.min(0, F.z[p] - s) : Math.max(-3, F.z[p] - Math.max(0, s));
@@ -638,7 +638,17 @@ function addUp(m, say = () => {}) {
 }
 
 let chain = Promise.resolve();
-onmessage = ({data: m}) => { chain = chain.then(() => handle(m)).catch(e => postMessage({type: 'failed', id: m.id, f: m.f, key: m.key, was: m.type, text: String(e?.message || e)})); };
+/* "Find possible comets": the search is in hunt.js. It runs beside the queue and lets other work in between its steps, so pictures keep coming and Cancel works */
+let seekStop = 0; importScripts('hunt.js?v=20261229d');
+async function seek(m) {
+  const S0 = sets.get(m.id), S = m.mid ? S0 : {...S0}, c = {...HUNTS[m.cam] || HUNTS.soho}, big = m.scale || 1; S.mid = m.mid || [S.W / 2 - 0.5, S.H / 2 - 0.5]; S.disc = m.disc;
+  if (big !== 1) { c.lo *= big; c.hi *= big; } let rest = performance.now(), last = 0; // a real break every 60 ms, so a Cancel or a picture gets in
+  const pause = () => performance.now() - rest < 60 ? null : new Promise((yes, no) => setTimeout(() => { rest = performance.now(); if (seekStop === m.tag) no(Error('stopped')); else yes(); }, 0));
+  try { const r = await hunt(S, m.times.map(t => (t - m.times[0]) / 6e4), c, (what, part) => { const t = performance.now(); if (t - last > 120 || part >= 1) { last = t; postMessage({type: 'seeking', id: m.id, tag: m.tag, what, part}); } }, pause);
+    postMessage({type: 'sought', id: m.id, tag: m.tag, cut: c.cut, top: r.o[0]?.z || 0, o: r.o.filter(g => g.z >= c.cut).slice(0, 12)});
+  } catch (e) { postMessage({type: 'sought', id: m.id, tag: m.tag, stopped: e.message === 'stopped', bad: typeof WebAssembly === 'undefined' || e instanceof WebAssembly.CompileError ? 'old' : String(e?.message || e)}); }
+}
+onmessage = ({data: m}) => { if (m.type === 'seek') { seek(m); return; } if (m.type === 'unseek') { seekStop = m.tag; return; } chain = chain.then(() => handle(m)).catch(e => postMessage({type: 'failed', id: m.id, f: m.f, key: m.key, was: m.type, text: String(e?.message || e)})); };
 async function handle(m) {
   if (m.type === 'bg') {
     const d = await pixels(m.bytes, m.mime || 'image/png'), [x0, y0, W, H] = m.cut || [0, 0, d.width, d.height], N = W * H, bg = new Float32Array(N); // a close-up takes its piece of the whole sky

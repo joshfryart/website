@@ -153,7 +153,7 @@ window.claude?.hot?.snapshot?.(save);
 
 /* ---- workers: each set lives in one of them ---- */
 const pool = Array.from({length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))}, () => {
-  const w = new Worker('worker.js?v=20261228b'); w.busy = 0; w.load = 0;
+  const w = new Worker('worker.js?v=20261229d'); w.busy = 0; w.load = 0;
   w.onmessage = e => heard(w, e.data);
   w.onerror = e => { for (const v of views) v.msg = 'The picture engine stopped: ' + (e.message || 'could not start'); views.forEach(paintMsg); };
   return w;
@@ -170,11 +170,13 @@ function heard(w, m) {
     }
     pump();
   } else if (m.type === 'ready') { S.range = m.range; S.ready = true; pump(); }
-  else if (m.type === 'have') { S.have[m.f] = true; views.forEach(v => v.set === m.id && (v.dirty = true)); pump(); if (tab === 'Circle' && pickedView()?.set === m.id) showFind(); if (S.ai && tab === 'Track' && pickedView()?.set === m.id) showAi(); }
+  else if (m.type === 'have') { S.have[m.f] = true; views.forEach(v => v.set === m.id && (v.dirty = true)); pump(); if (tab === 'Circle' && pickedView()?.set === m.id) showFind(); if (S.ai && tab === 'Track' && pickedView()?.set === m.id) showAi(); if (S.seek?.wait) seekNext(); }
   else if (m.type === 'judging') { if (testing?.tag === m.tag) { testing.done = m.done; testing.total = m.total; showFind(); } }
   else if (m.type === 'judged') judged(m);
+  else if (m.type === 'seeking') { if (S?.seek?.tag === m.tag) { S.seek.what = m.what; S.seek.part = m.part; seekShow(); } }
+  else if (m.type === 'sought') sought(m);
   else if (m.type === 'adding') { if (adding?.tag === m.tag) { adding.done = m.done; showTest(); showAi(); } }
-  else if (m.type === 'added') { if (adding?.tag === m.tag) { const a = adding; adding = null; a.v[a.ai ? 'aiAdded' : 'added'] = {key: a.key, r: m.r}; showTest(); showAi(); } }
+  else if (m.type === 'added') { if (adding?.tag === m.tag) { const a = adding; adding = null; if (a.g) a.g.added = {r: m.r}; else a.v[a.ai ? 'aiAdded' : 'added'] = {key: a.key, r: m.r}; showTest(); showAi(); seekShow(); } }
   else if (m.type === 'starring' || m.type === 'stars') {
     if (!S) return;
     if (m.type === 'stars') { S.stars = m; S.finding = null; for (const v of views) if (v.set === m.id) v.dirty = true; } else S.finding = m;
@@ -191,7 +193,7 @@ function heard(w, m) {
     if (m.was === 'layer') { w.busy--; waiting.delete(m.key + '|' + m.f); pump(); }
     if (m.was === 'stars') { if (S) { S.stars = {v: null, text: m.text}; S.finding = null; for (const v of views) if (v.set === m.id) paintMsg(v); starNote?.(); } }
     else if (m.was === 'judge') { testing = null; findMsg = 'The test stopped: ' + m.text; showFind(); }
-    else if (m.was === 'addup') { const a = adding; adding = null; if (a) a.v[a.ai ? 'aiAdded' : 'added'] = {key: a.key, bad: m.text}; showTest(); showAi(); }
+    else if (m.was === 'addup') { const a = adding; adding = null; if (a?.g) a.g.added = {bad: m.text}; else if (a) a.v[a.ai ? 'aiAdded' : 'added'] = {key: a.key, bad: m.text}; showTest(); showAi(); seekShow(); }
     else if (m.was === 'import') { sets.delete(m.id); $('libmsg').textContent = m.text + '.'; }
     else for (const v of views) if (v.set === m.id) { v.msg = 'A frame failed to load: ' + m.text; paintMsg(v); }
   }
@@ -256,7 +258,7 @@ async function farLoad(S, id, grab) {
 }
 function letGo() { // a phone can't hold every comet that was opened: keep the last 3 that are closed
   const idle = [...sets].filter(([id, S]) => S.far && S.ready && !views.some(v => v.set === id)).sort((a, b) => (b[1].used || 0) - (a[1].used || 0)).slice(3);
-  for (const [id, S] of idle) { S.worker.postMessage({type: 'drop', id}); S.worker.load--; Object.assign(S, {started: false, ready: false, got: 0, have: [], stars: null, finding: null}); for (const [k, l] of layers) if (k.startsWith(id + '|')) { layers.delete(k); layerBytes -= l.full.byteLength + l.half.byteLength; } }
+  for (const [id, S] of idle) { S.worker.postMessage({type: 'drop', id}); S.worker.load--; Object.assign(S, {started: false, ready: false, got: 0, have: [], stars: null, finding: null}); if (S.seek && !S.seek.done) S.seek = null; for (const [k, l] of layers) if (k.startsWith(id + '|')) { layers.delete(k); layerBytes -= l.full.byteLength + l.half.byteLength; } }
 }
 async function openFar(id, say) {
   if (far.opening) return; far.opening = id; say.textContent = 'Getting it';
@@ -489,6 +491,7 @@ function overlay(v, S) {
   const {s, x0, y0} = geo(v, S, size), at = (x, y) => [(x + 0.5 - x0) * s, (y + 0.5 - y0) * s];
   const ring = ([x, y], r, col, dash = []) => { g.beginPath(); g.arc(x, y, r * k, 0, 7); g.setLineDash(dash.map(d => d * k)); g.lineWidth = 4 * k; g.strokeStyle = '#000a'; g.stroke(); g.lineWidth = 2 * k; g.strokeStyle = col; g.stroke(); };
   if (v.look.disc) { const [x, y] = at(...(S.mid || [S.W / 2 - 0.5, S.H / 2 - 0.5])); g.setLineDash([]); g.beginPath(); g.arc(x, y, v.look.disc * s, 0, 7); g.fillStyle = '#26262b'; g.fill(); }
+  seekDraw(v, S, g, at, ring, k, s);
   if (v.ask) ring(at(...v.ask), 11, '#ffd23f');
   if (v.truth && S.truth[v.frame]) ring(at(...S.truth[v.frame]), 13, '#fff');
   else if (v.truth && S.guess?.[v.frame]) ring(at(...S.guess[v.frame]), 13, '#fff', [3, 4]);
@@ -633,6 +636,83 @@ function shotOf(d, w, t) { // black at 2 below the noise, white at 8 above it, t
   const c = el('canvas', {width: w, height: w, role: 'img', ariaLabel: t}), g = c.getContext('2d'), im = g.createImageData(w, w);
   for (let i = 0; i < d.length; i++) { const q = d[i] === d[i] ? Math.max(0, Math.min(255, (d[i] + 2) * 25.5)) : 0; im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = q; im.data[4 * i + 3] = 255; }
   g.putImageData(im, 0, 0); return c;
+}
+
+/* ---- find possible comets: one tap searches the whole picture through all its photos. The search is in hunt.js, inside the worker ---- */
+const SEEK = { // measured on sets the search was not set up on, same picture files as here. The numbers come from the locked test of Dec 29, 2026
+  soho: 'Tested on 434 known SOHO comets, with the same picture files as here. It circled 221, about half: 189 of 286 easy ones, but only 24 of 124 hard ones. A false circle showed up in 8 of the 434 sets. More photos help: with 6 to 9 photos it found 42 of 145.', ccor1: 'Tested on 25 comets others reported, in the same kind of picture. It circled 10. No false circle in 50 pictures. Most comets are faint in this camera, so it misses more than half.', ccor2: 'Tested on 33 comets others reported, in the same kind of picture. It circled 24. In 5 of 66 pictures it circled something that fits no report.',
+  cor2: 'Not measured on STEREO. It uses limits set on other cameras, so take a circle here as a hint only.', other: 'Not measured on your own pictures. It uses limits set on SOHO and takes the middle of the picture as the Sun, so take a circle as a hint only.'};
+const SEEKMIN = 6; let seekNo = 0;
+// comets others reported that show in a set about something else: photo (from 0), x, y
+const SEEK_REPORTED = {'ai-oct15-ccor2': [9, 269, 37]};
+const seekRate = S => S.own ? SEEK.other : S.cam === 'ccor1' && S.W !== 640 || S.cam === 'ccor2' && S.W > 700 ? 'Not measured on pictures of this size. It uses the limits set on smaller cuts from the same camera, so take a circle as a hint only.' : SEEK[S.cam === 'cor2b' ? 'cor2' : S.cam || 'soho'];
+const seekCam = S => S.own ? 'soho' : S.cam === 'cor2b' ? 'cor2' : S.cam || 'soho', seekBusy = () => [...sets.values()].find(S => S.seek?.tag && !S.seek.done);
+async function seekGo(v) {
+  let S = sets.get(v.set); if (S.cut) { await swapFar(v); v = pickedView(); S = sets.get(v.set); } // a close-up is too small to tell a comet from the noise around it
+  tab = 'Find'; v.playing = false; playIcon(); tools(); if (!S.seek || S.seek.stopped || S.seek.bad) seekStart(v.set);
+}
+function seekStart(id) { const S = sets.get(id); S.seek = S.n < SEEKMIN ? {done: true, few: true} : {wait: true}; if (!S.started) load(id); seekShow(); seekNext(); }
+function seekNext() { // one at a time, once all photos of the set are in
+  if (seekBusy()) return;
+  for (const [id, S] of sets) if (S.seek?.wait && S.n && [...Array(S.n).keys()].every(f => S.have[f])) {
+    S.seek = {tag: ++seekNo, what: 'clean', part: 0, at: performance.now()};
+    S.worker.postMessage({type: 'seek', id, tag: S.seek.tag, cam: seekCam(S), scale: S.own ? S.W / 1024 : 1, times: S.times, mid: S.mid, disc: S.disc}); seekShow(); return; }
+}
+function sought(m) {
+  const S = sets.get(m.id); if (S?.seek?.tag !== m.tag) { seekNext(); return; }
+  if (m.stopped || m.bad) S.seek = {done: true, stopped: m.stopped, bad: !m.stopped && m.bad};
+  else { S.seek = {done: true, show: true, sel: 0, cut: m.cut, top: m.top, secs: (performance.now() - S.seek.at) / 1000, o: m.o};
+    for (const g of m.o) { const on = S.truth.flatMap((q, f) => q && f >= g.from && f < g.to ? [Math.hypot(...seekAt(S, g, f).map((a, i) => a - q[i]))] : []).sort((a, b) => a - b); g.rec = on.length > 1 && on[on.length >> 1] < 20;
+      const k = SEEK_REPORTED[m.id]; g.rep = !!k && Math.hypot(...seekAt(S, g, k[0]).map((a, i) => a - k[1 + i])) < 20; }
+    const v = pickedView(); if (v?.set === m.id && m.o.length && tab === 'Find') seekPick(v, 0, true); }
+  for (const v of views) if (v.set === m.id) v.dirty = true; seekShow(); seekNext();
+}
+const seekMin = (S, f) => (S.times[f] - S.times[0]) / 6e4, seekAt = (S, g, f) => { const d = (seekMin(S, f) - g.t0) / 60; return [g.x + g.vx * d, g.y + g.vy * d]; };
+const seekMid = (S, g) => { let b = g.from; for (let f = g.from; f < g.to; f++) if (Math.abs(seekMin(S, f) - g.t0) < Math.abs(seekMin(S, b) - g.t0)) b = f; return b; };
+function seekPick(v, i, stay) { // go to the photo in the middle of its path. stay: leave the zoom alone
+  const S = sets.get(v.set), g = S.seek.o[i]; S.seek.sel = i; S.seek.show = true; v.playing = false; setFrame(v, seekMid(S, g)); playIcon();
+  if (!stay) { const [x, y] = seekAt(S, g, v.frame); v.zoomAt(1); v.zoomAt(4); v.cx = x / S.W; v.cy = y / S.H; v.zoomAt(4); } v.dirty = true; pump(); seekShow();
+}
+function seekAdd(v, i) { // the same adding up as for a marked line, along this path
+  const S = sets.get(v.set), g = S.seek.o[i], all = [...Array(S.n).keys()]; if (adding) return; adding = {v, g, tag: ++addNo, key: 'seek', done: 0};
+  S.worker.postMessage({type: 'addup', id: v.set, tag: adding.tag, times: S.times, mid: S.mid || [S.W / 2 - 0.5, S.H / 2 - 0.5], disc: S.disc || 0, marked: [], path: all.map(f => f >= g.from && f < g.to ? seekAt(S, g, f) : [-999, -999]), line: {x: 0, y: 0, vx: 0, vy: 0, t0: 0}}); seekShow();
+}
+function seekDraw(v, S, g, at, ring, k, s) {
+  const q = S.seek; if (!q?.show || !q.o) return;
+  q.o.forEach((c, i) => { const inn = v.frame >= c.from && v.frame < c.to, col = i === q.sel ? '#ff9d5c' : '#ffc79e', p = at(...seekAt(S, c, v.frame));
+    if (i === q.sel) { g.setLineDash([3 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = '#ff9d5c99'; g.beginPath(); g.moveTo(...at(...seekAt(S, c, c.from))); g.lineTo(...at(...seekAt(S, c, c.to - 1))); g.stroke(); }
+    ring(p, 15, col, inn ? [] : [3, 5]); g.setLineDash([]); g.font = `600 ${15 * k}px Archivo,system-ui,sans-serif`; g.lineWidth = 4 * k; g.strokeStyle = '#000c'; g.fillStyle = col; const x = p[0] + 17 * k, y = p[1] - 11 * k; g.strokeText(i + 1, x, y); g.fillText(i + 1, x, y); });
+}
+const seekWhen = (S, f) => S.timed === false ? `photo ${f + 1}` : stamp(S, f) + ' UTC';
+function seekShow() {
+  const v = pickedView(), box = $('seek'), S = v && sets.get(v.set); if (!box || !S) return;
+  const q = S.seek, act = (t, fn, o = {}) => el('button', {type: 'button', textContent: t, onclick: fn, ...o}), row = (...k) => el('div', {className: 'chips'}, ...k), say = (t, c = 'say') => el('p', {textContent: t, className: c}), li = a => el('ul', {}, ...a.map(t => el('li', {textContent: t}))), out = [], again = () => seekStart(v.set);
+  const have = S.have.filter(Boolean).length, many = `Searches the whole picture through all ${S.n} photos of this set. One photo alone can't show a faint comet, because it looks like any other speck. Moving is what gives it away.`;
+  if (!q) out.push(h3('Find possible comets'), p(many), act('Find possible comets', () => seekGo(v), {className: 'main'}));
+  else if (q.few) out.push(say('Too few photos.', 'big'), p(`This set has ${S.n} photo${S.n === 1 ? '' : 's'}. The search needs at least ${SEEKMIN}, because a comet shows by moving from photo to photo. Pick a set with more photos.`));
+  else if (q.wait) { const other = seekBusy(); out.push(say(have < S.n ? `Loading photos, ${have} of ${S.n}` : other ? `Waiting for ${other.name} to finish` : 'Starting', 'big'), el('progress', {max: S.n, value: have}), row(act('Cancel', () => { S.seek = null; seekShow(); }))); }
+  else if (!q.done) { const x = {clean: ['Cleaning the photos', 0, 0.35], stars: ['Taking the stars out', 0.35, 0.2], add: ['Trying every straight path', 0.55, 0.45]}[q.what], bar = el('progress', {max: 1, value: x[1] + x[2] * q.part, ariaLabel: 'Progress'});
+    const old = $('seekbar'); if (old && +old.dataset.tag === q.tag) { old.querySelector('.big').textContent = q.stop ? 'Stopping' : x[0]; old.querySelector('progress').value = bar.value; return; }
+    const hold = el('div', {id: 'seekbar'}, say(x[0], 'big'), bar, p(`Using all ${S.n} photos of this set. It all runs on this device.`), row(act('Cancel', () => { q.stop = true; S.worker.postMessage({type: 'unseek', tag: q.tag}); seekShow(); }))); hold.dataset.tag = q.tag; out.push(hold); }
+  else if (q.stopped) out.push(say('Cancelled.', 'big'), act('Find possible comets', again, {className: 'main'}));
+  else if (q.bad) out.push(say('The search could not run.', 'big'), p(q.bad === 'old' ? 'This browser is too old for it. Update the browser, or try Chrome 91 or newer.' : 'It stopped with: ' + q.bad), act('Try again', again));
+  else {
+    const n = q.o.length, news = q.o.filter(g => !g.rec && !g.rep).length;
+    out.push(say(n ? `${n} possible${n > 1 ? ' ones' : ''}. Circled in orange.` : 'Nothing stands out.', 'big'), p(`Searched ${S.n} photos from ${S.camera || S.name}, ${seekWhen(S, 0)} to ${seekWhen(S, S.n - 1)}, in ${q.secs < 1.5 ? 'a second' : Math.round(q.secs) + ' seconds'}.`));
+    if (!n) out.push(p(`The strongest path scored ${q.top.toFixed(1)}. It needs ${q.cut} to get a circle. This does not mean there is no comet. Most faint ones are missed.`));
+    if (n) { const show = el('input', {type: 'checkbox', checked: q.show, onchange: () => { q.show = show.checked; for (const o of views) if (o.set === v.set) o.dirty = true; }}); out.push(el('label', {className: 'tick'}, show, 'Show the circles'), row(act('Back', () => stepOne(-1)), act('Next', () => stepOne(1)), ...(v.zoom > 1 ? [act('Whole picture', () => { v.zoomAt(1); seekShow(); })] : []))); }
+    q.o.forEach((g, i) => { const f = seekMid(S, g), a = seekAt(S, g, f), lit = g.own.filter(x => x !== null && x > 1).length, seen = g.own.filter(x => x !== null).length, mine = adding?.g === g;
+      out.push(el('div', {className: 'one'}, el('b', {textContent: `${i + 1}. ${g.rec ? S.finder ? 'Matches the marked track' : 'Matches the comet on record for this set' : g.rep ? 'A comet others already reported' : 'Possible, unexplained'}`}),
+        p(`At ${seekWhen(S, f)} (photo ${f + 1}) it is at x ${Math.round(a[0])}, y ${Math.round(a[1])}. It goes ${g.speed.toFixed(0)} pixels ${S.timed === false ? 'every 5 photos' : 'an hour'}, ${way(g.vx, g.vy)}. Some light in ${lit} of ${seen} photos. Score ${g.z.toFixed(1)}, needs ${q.cut}.`),
+        ...(g.added?.bad ? [p('Adding up did not work: ' + g.added.bad + '.')] : g.added ? [el('div', {className: 'shots'}, ...[[g.added.r.pics.all, 'All photos added along its path'], [g.added.r.pics.near, 'An ordinary path nearby']].filter(z => z[0]).map(([d, t]) => el('figure', {}, shotOf(d, g.added.r.w, t), el('figcaption', {textContent: t})))), p('The search picked this path because it adds up bright, so this shows what it saw. It is not extra proof.')] : []),
+        row(act('Show it', () => seekPick(v, i)), ...(g.added ? [] : [act(mine ? `Adding photo ${Math.min(S.n, adding.done + 1)} of ${S.n}` : 'Add its photos together', () => seekAdd(v, i), {disabled: !!adding})])))); });
+    if (n) out.push(p(news ? 'A circle is a possible, not a comet. Some are chance, camera faults or comets others already reported.' : q.o.some(g => g.rep) ? 'Already marked here or already reported, so not a new one.' : S.finder ? 'Already marked here, so not a new one.' : 'Already on record, so not a new one.'));
+  }
+  if (q?.done && !q.few || !q) out.push(h3('How often it is right'), p(seekRate(S)),
+    h3('What it checks'), li(['It moves in a straight line at a comet’s speed.', seekCam(S) === 'soho' ? 'It moves faster than the background stars.' : 'Background stars are taken out first, and slow movers are dropped.', 'It is not fixed to the camera, and not a flash in one photo.', 'It stands out from the noise around it.']),
+    h3('What it can’t check'), li(['If a second camera saw it too.', 'If someone already reported it, or it is a known asteroid or planet.', 'If it is a reflection inside the camera.', 'Things going straight away from the Sun. It skips those, because solar wind does the same, so a comet doing that is missed.']),
+    p('Once the photos are loaded it works without internet, until you close or reload the page.'));
+  box.replaceChildren(...out);
 }
 
 /* ---- circle something and test it ---- */
@@ -813,7 +893,7 @@ function build(v) {
   ui.scrub.oninput = () => { choose(v); v.playing = false; playIcon(); const f = +ui.scrub.value; for (const o of scopeAll ? views.filter(o => o.set === v.set) : [v]) { o.playing = false; setFrame(o, f); } pump(); keep(); };
   ui.box = el('article', {className: 'tile', onclick: () => choose(v)}, ui.pic,
     el('div', {className: 'cap'}, el('b', {textContent: S.name}), ui.when), ...(S.ai ? [el('p', {className: 'ai', textContent: KIND.ai})] : []), ui.keys, ui.scrub,
-    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), ...(S.pair ? [el('button', {className: 'swap', textContent: S.cut ? 'Whole picture' : 'Close-up', title: S.cut ? 'Swap to the whole picture' : 'Swap to the close-up, for faint ones', onclick: e => { e.stopPropagation(); swapFar(v); }})] : []), el('button', {className: 'swap save', textContent: 'Save as GIF', title: 'Save this view as a GIF, with pictures and settings, in one zip', onclick: e => { e.stopPropagation(); choose(v); for (const o of views) o.playing = false; playIcon(); saver.open(v); }}), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
+    el('div', {className: 'acts'}, el('button', {className: 'tools', textContent: 'Tools', onclick: e => { e.stopPropagation(); choose(v); tools(); }}), ...(S.own ? [] : [el('button', {textContent: '3D', ariaLabel: 'See this moment in 3D', title: 'See this moment in 3D', onclick: e => { e.stopPropagation(); to3d(v); }})]), el('button', {className: 'swap seek', textContent: 'Find possible comets', onclick: e => { e.stopPropagation(); choose(v); seekGo(v); }}), ...(S.pair ? [el('button', {className: 'swap', textContent: S.cut ? 'Whole picture' : 'Close-up', title: S.cut ? 'Swap to the whole picture' : 'Swap to the close-up, for faint ones', onclick: e => { e.stopPropagation(); swapFar(v); }})] : []), el('button', {className: 'swap save', textContent: 'Save as GIF', title: 'Save this view as a GIF, with pictures and settings, in one zip', onclick: e => { e.stopPropagation(); choose(v); for (const o of views) o.playing = false; playIcon(); saver.open(v); }}), btn('copy', 'Open a second copy', () => copyView(v)), btn('big', 'Large view, on or off', () => { choose(v); solo = !solo; arrange(); }), btn('close', 'Remove this set', () => closeView(v))));
   touch(v); caption(v); paintMsg(v); return ui.box;
 }
 const clock = t => new Date(t).toISOString().slice(11, 16);
@@ -928,7 +1008,7 @@ function snapTo(v, S, [x, y]) { // move a mark onto the brightest dot close by
 
 /* ---- the settings panel: every value is always here, and says so when it can't change the picture ---- */
 function panel() {
-  const v = pickedView(), body = $('pbody'), tabs = [...(v && sets.get(v.set).finder ? ['Track'] : []), 'Look', 'Circle', 'Test', 'Colour', 'Filter'];
+  const v = pickedView(), body = $('pbody'), tabs = [...(v && sets.get(v.set).finder ? ['Track'] : []), 'Look', 'Find', 'Circle', 'Test', 'Colour', 'Filter'];
   if (!tabs.includes(tab)) tab = 'Look';
   $('tabs').style.setProperty('--t', tabs.length);
   $('tabs').replaceChildren(...tabs.map(t => { const b = el('button', {textContent: t, onclick: () => { tab = t; marking = asking = circling = false; findMsg = ''; arrange(); body.scrollTop = 0; }}); b.setAttribute('aria-pressed', t === tab); return b; }));
@@ -1011,6 +1091,8 @@ function panel() {
   } else if (tab === 'Filter') {
     body.replaceChildren(...pickLayer(), p('All of these work together. Set as many as you want.'), slide('blur', 'Smooth away grain', 0, 6, 0.1, 'px', {filter: true}), slide('wide', 'Remove glow wider than', 0, 40, 0.5, 'px, 0 is off', {filter: true, why: noSky}), slide('cut', 'Hide weaker than', 0, 30, 0.25, 'x noise, 0 is off', {why: noSky}),
       slide('sharp', 'Sharpen', 0, 5, 0.1, '0 is off', {filter: true}), slide('edge', 'Sharpen width', 0.5, 6, 0.1, 'px', {filter: true, why: noSharp}), tick('Remove single bright specks', L.despeck, c => set({despeck: c})), p('Specks are mostly particles hitting the camera. This can dim a very small comet too.'), row(send, act('Reset filters', back('blur', 'wide', 'cut', 'sharp', 'edge', 'despeck'))));
+  } else if (tab === 'Find') {
+    body.replaceChildren(el('div', {id: 'seek'})); seekShow();
   } else if (tab === 'Circle') {
     const go = act(circling ? 'Draw on the picture now' : v.draft || v.finds.length ? 'Draw another shape' : 'Draw a shape', () => { circling = !circling; findMsg = ''; v.playing = false; arrange(); }, {id: 'draw', className: v.draft || circling ? '' : 'main'}); go.setAttribute('aria-pressed', circling);
     body.replaceChildren(h3('Think you found something?'), ...(v.finds.length || v.draft ? [] : [p('Draw around it with a finger or the mouse, any shape. Only what is inside your shape gets tested. You can also draw a line along a trail.')]), row(go), ...(circling ? [p('Two fingers zoom while you draw.')] : []), el('div', {id: 'find'}),
