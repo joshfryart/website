@@ -1,30 +1,31 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Overlay both cameras · Josh Fry Art</title>
-<meta name="description" content="Two spacecraft, one patch of sky. Lay their photos over each other, lined up on the stars, and see whether both show the same dot.">
+<title>Overlay the cameras · Josh Fry Art</title>
+<meta name="description" content="Three spacecraft, one patch of sky. Lay their photos over each other, lined up on the stars, and see which ones show the same dot.">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@88..100,400..700&display=swap">
-<link rel="stylesheet" href="page.css?v=20261229a">
+<link rel="stylesheet" href="page.css?v=20261229b">
 </head><body><main>
 <p class="up"><a class="back" id="up" href="../#dots">‹ Comet tool</a></p>
-<h1>Overlay both cameras</h1>
+<h1>Overlay the cameras</h1>
 <div class="head"><button id="prev" aria-label="Previous">‹</button><label class="vh" for="pick">What to look at</label><select id="pick"></select><button id="next" aria-label="Next">›</button></div>
 <p id="tag" class="ai"></p>
 <div class="seg" role="group" aria-label="What stays still"><button id="mStar" aria-pressed="true">1. Line up the stars</button><button id="mDot" aria-pressed="false">2. Follow the dot</button></div>
-<div id="box"><canvas id="view" width="720" height="720" role="img" aria-label="Both cameras laid over each other"></canvas><p id="wait" role="status">Loading</p></div>
-<ul class="key"><li><i style="background:#ff8c28"></i>SOLAR-1</li><li><i style="background:#3c96ff"></i>GOES-19</li><li><i style="background:#fff"></i>Both</li></ul>
+<div id="box"><canvas id="view" width="720" height="720" role="img" aria-label="The cameras laid over each other"></canvas><p id="wait" role="status">Loading</p></div>
+<ul class="key" id="key"></ul>
 <p id="what" aria-live="polite"></p>
 <div id="far"><label for="dist"><span><b>Distance</b><small id="distN"></small></span></label><input type="range" id="dist" min="0" max="1000" value="0"><button class="main" id="meet">Slide until they meet</button></div>
-<div class="seg" role="group" aria-label="Camera"><button data-cam="both" aria-pressed="true">Both</button><button data-cam="a" aria-pressed="false">SOLAR-1</button><button data-cam="b" aria-pressed="false">GOES-19</button><button data-cam="blink" aria-pressed="false">Blink</button></div>
+<div class="seg cams" role="group" aria-label="Camera"><button data-cam="all" aria-pressed="true">All three</button><button data-cam="both" aria-pressed="false">No SOHO</button><button data-cam="blink" aria-pressed="false">Blink</button><button data-cam="a" aria-pressed="false">SOLAR-1</button><button data-cam="b" aria-pressed="false">GOES-19</button><button data-cam="c" aria-pressed="false">SOHO</button></div>
 <label for="count"><span><b>Photos added</b><small id="countN"></small></span></label><input type="range" id="count" min="1" max="10" value="10">
 <div class="row"><button id="play">Add them one by one</button><button id="rings" aria-pressed="true">Rings</button></div>
 <section id="say"><h2 id="verdict"></h2><div id="facts"></div>
 <div class="row"><a class="btn" id="to3d">See it in 3D</a><a class="btn" id="toPhotos">Open its photos</a></div></section>
 <details><summary>How this works, and what it can’t tell</summary>
-<p>The two spacecraft are about 1.6 million km apart. So a near thing stands in a slightly different place in each camera, while the stars stay put. Hold a finger up and close one eye, then the other. It is the same effect.</p>
-<p>The photos are lined up on the stars only, never on the dot. The slider moves GOES-19 along the one line that geometry allows. Where the two lights meet gives the distance.</p>
+<p>SOLAR-1 and GOES-19 are about 1.6 million km apart, and SOLAR-1 and SOHO about 0.3 to 0.7 million. So a near thing stands in a slightly different place in each camera, while the stars stay put. Hold a finger up and close one eye, then the other. It is the same effect.</p>
+<p>The photos are lined up on the stars only, never on the dot. The slider moves GOES-19 and SOHO, each along the one line that geometry allows. Where the lights of SOLAR-1 and GOES-19 meet gives the distance.</p>
 <p>A meeting could be luck. So each one was tried against 96 lines beside it. “Clear” means it was strong and none of the 96 was as strong. The rule was set before the dots were looked at.</p>
-<p>It was tried first on 18 known objects. In 17 the stars could be lined up, and all 17 met. The asteroid Phaethon came out at 1.16 times the Earth to Sun distance. NASA has 1.159.</p>
+<p>GOES-19 was tried first on 18 known objects. In 17 the stars could be lined up, and all 17 met. The asteroid Phaethon came out at 1.16 times the Earth to Sun distance. NASA has 1.159.</p>
+<p><b>SOHO</b> is the weakest of the three. Its C3 camera sees a much wider sky, so each of its pixels covers about three times more across. On the same 18 known objects it showed 9 clearly, 4 weakly, 4 not at all, and once the stars could not be lined up. At 17 empty places it gave no clear light, and one weak hint. So “clear” in SOHO means something. A weak hint or a blank does not.</p>
 <p>Two cameras and a sensible distance rule out a star, something close to Earth and a fault in one camera. They do not show what it is. Light from the Sun’s own outer gas could sit at that distance too.</p>
-<p class="dim">Every spot gets the same treatment and nothing is drawn in. The rings are added by the page. Photos: NOAA, SOLAR-1 (CCOR-2) and GOES-19 (CCOR-1).</p></details>
-</main><script src="page.js?v=20261229a"></script></body></html>
+<p class="dim">Every spot gets the same treatment and nothing is drawn in. The rings are added by the page. Photos: NOAA, SOLAR-1 (CCOR-2) and GOES-19 (CCOR-1). ESA and NASA, SOHO (LASCO C3), from the US Naval Research Laboratory.</p></details>
+</main><script src="page.js?v=20261229b"></script></body></html>

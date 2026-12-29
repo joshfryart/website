@@ -46,7 +46,7 @@ function space() {
     me.api.base.then(code => { me.base = code; if (now?.kind === 'space') go3(now); let n = 0; const look = () => { if (S3 !== me || me.ready) return; if (now?.kind !== 'space') { setTimeout(look, 300); return; }
       let lit = false; try { lit = me.api.seen(); } catch (e) { me.bad ||= e.message; } if (lit || ++n === 12) { me.ready = true; if (!lit) { now.note = '3D may be blank. Please send a picture of this line. ' + me.api.plain(); now.hold = Date.now() + 9e8; draw(); } waitLine(); } else setTimeout(look, 300); }; setTimeout(look, 60); }).catch(e => tell({type: 'oops', text: e.message}));
   };
-  if (window.openSpace) begin(); else { const s = el('script', {src: 'space/builtin.js?v=20261229a'}); s.onload = begin; s.onerror = () => { s.remove(); tell({type: 'oops', text: 'The file builtin.js did not load'}); }; document.head.append(s); }
+  if (window.openSpace) begin(); else { const s = el('script', {src: 'space/builtin.js?v=20261229b'}); s.onload = begin; s.onerror = () => { s.remove(); tell({type: 'oops', text: 'The file builtin.js did not load'}); }; document.head.append(s); }
 }
 function go3(v) { if (!S3?.base) return; S3.shown = v; S3.api.viewer.openCode(v.code || S3.base); S3.was = ''; } // puts a view's own moment on the one viewer
 function tell3(v, m) { if (m.type === 'go') { v.code = m.hash; if (v === now) go3(v); } else if (m.type === 'wake') go3(v); else if (m.type === 'sleep' && S3?.base) { S3.api.rest(); if (S3.shown === v) v.code = S3.api.viewer.code(); S3.shown = null; } }
@@ -168,7 +168,7 @@ function lists() {
 /* ---- dots an AI flagged: unexplained, never called comets ---- */
 let AI = [], at3 = [], lastDot = ''; // the cards, and what was measured about each dot for the map
 const keyOf = o => o.cams[0].set.split('-')[1], SAW = {clear: 'clear', weak: 'weak', blank: 'no clear sign', none: 'took no photos then', cant: 'can’t tell', no: 'not checked'};
-const seenBy = d => d.goes === 'clear' ? 'Clear in 2 cameras' : d.goes === 'weak' ? 'Clear in 1 camera, weak in a 2nd' : 'Clear in 1 camera only';
+const seenBy = d => d.goes === 'clear' && d.soho === 'clear' ? 'Clear in 3 cameras' : d.goes === 'clear' ? 'Clear in 2 cameras' : d.goes === 'weak' ? 'Clear in 1 camera, weak in a 2nd' : 'Clear in 1 camera only';
 async function dot3(key, back) { // the 3D map, with this dot on it, at the middle of its own hours
   lastDot = key; await dotsIn; const d = at3.find(d => d.key === key); if (!d) { see({code: `v0-d${stamp()}`, note: 'The places of the AI dots did not load. Reload the page to try again.'}); return; }
   see({code: `v0-d${stamp(Date.parse(fromT(d.tm)))}-k${key}`, back: back || {at: 'dots'}, note: `${d.title} dot, flagged by AI. ${seenBy(d)}. ` + (d.D ? 'Its distance is measured.' : 'Its distance is not known, only its direction.')});
@@ -183,11 +183,11 @@ function dotCard(o, label, tag) {
     ...(d ? [el('div', {className: 'eyes'}, el('b', {textContent: seenBy(d)}), el('small', {textContent: `SOLAR-1 clear. GOES-19 ${SAW[d.goes]}. SOHO C3 ${SAW[d.soho]}.`}))] : []), ...(o.but ? [P(o.but, 'dim')] : []),
     el('div', {className: 'adds'}, ...o.cams.map(c => el('figure', {}, el('img', {src: c.pic, width: 61, height: 61, loading: 'lazy', alt: `${c.n} ${NAME[c.craft]} photos added together. The dot is in the middle.`}), el('figcaption', {textContent: `${c.n} ${NAME[c.craft]} photos added. The dot is in the middle.`})))),
     el('div', {className: 'do'}, ...(d ? [el('button', {ariaLabel: `See the ${of} dot in 3D`, onclick: () => dot3(k)}, 'See it in 3D', el('small', {textContent: d.D ? `Distance measured: about ${d.D.toFixed(2)} times Earth to Sun.` : 'Only its direction. The distance is not known.'})),
-      ...(d.goes === 'none' ? [] : [el('button', {ariaLabel: `Overlay both cameras, ${of} dot`, onclick: () => { lastDot = k; overlay(k, 'dots'); }}, 'Overlay both cameras', el('small', {textContent: 'Lined up on the stars, never on the dot.'}))])] : []), ...o.cams.map(c => el('button', {ariaLabel: `Open ${NAME[c.craft]} photos, ${of} dot`, onclick: () => add({kind: 'frames', craft: c.craft, set: c.set})}, `Open ${NAME[c.craft]} photos`, el('small', {textContent: `${many(c.n, 'photo')}, ${c.mb} MB. A ring marks the dot.`})))));
+      ...(d.goes === 'none' ? [] : [el('button', {ariaLabel: `Overlay the cameras, ${of} dot`, onclick: () => { lastDot = k; overlay(k, 'dots'); }}, 'Overlay the cameras', el('small', {textContent: 'SOLAR-1, GOES-19 and SOHO, lined up on the stars, never on the dot.'}))])] : []), ...o.cams.map(c => el('button', {ariaLabel: `Open ${NAME[c.craft]} photos, ${of} dot`, onclick: () => add({kind: 'frames', craft: c.craft, set: c.set})}, `Open ${NAME[c.craft]} photos`, el('small', {textContent: `${many(c.n, 'photo')}, ${c.mb} MB. A ring marks the dot.`})))));
 }
 let dotsIn = null; const dots = () => dotsIn = dots_();
 async function dots_() {
-  try { const [d, a] = await Promise.all([soon('dots.json?v=20261229a', 20000), soon('space/dots3d.json?v=20261229a', 20000).catch(e => { console.warn(e); return []; })]); AI = d.dots; at3 = a; const now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
+  try { const [d, a] = await Promise.all([soon('dots.json?v=20261229b', 20000), soon('space/dots3d.json?v=20261229b', 20000).catch(e => { console.warn(e); return []; })]); AI = d.dots; at3 = a; const now_ = d.dots.filter(o => !o.old), old = d.dots.filter(o => o.old);
     $('dots').replaceChildren(...now_.map(o => dotCard(o, d.label, 'h2')), ...(old.length ? [el('details', {id: 'olddots'}, el('summary', {}, el('span', {}, el('b', {textContent: `${old.length} more dots`}), el('small', {textContent: 'August to October 2026, flagged by AI too'})), icon('m6 9 6 6 6-6')), ...old.map(o => dotCard(o, d.label, 'h3')))] : []));
   } catch (e) { console.warn(e); $('dots').replaceChildren(P('The list did not load.'), el('button', {textContent: 'Try again', onclick: dots})); }
 }
