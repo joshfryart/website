@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-photos="../frames/dots/"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>See the faint dots · Josh Fry Art</title>
+<meta name="description" content="Follow the dots an AI flagged in spacecraft photos, add the photos up, and see them with your own eyes. None is confirmed as a comet.">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@88..100,400..700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0d;--panel:#141418;--lift:#212127;--line:#3b3a42;--ink:#f4f0e8;--dim:#b3aea4;--sun:#ffd64a}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:18px 16px 48px}
+h1{font-size:32px;line-height:1.05;font-stretch:88%;margin:0 0 4px}h2{font-size:22px;line-height:1.2;margin:40px 0 6px}h3{font-size:20px;line-height:1.2;margin:0}p{margin:0 0 12px}
+.dim,small,figcaption{color:var(--dim)}small,figcaption{font-size:15px;line-height:1.35}
+.ai{color:var(--sun);font-weight:600;font-size:16px;margin:0 0 12px}
+button,select{font:inherit;font-weight:500;line-height:1.2;color:var(--ink);background:var(--lift);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button.main,button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#1a1500;font-weight:600}button:disabled{opacity:.55}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;margin:0 -16px 8px;scroll-padding:16px}
+.strip button{flex:none;width:92px;height:124px;padding:4px;font-size:13px;line-height:1.2;display:flex;flex-direction:column;gap:4px;text-align:left;justify-content:flex-start}.strip canvas{width:100%;aspect-ratio:1;border-radius:5px;background:#000;display:block}
+.head{display:flex;gap:8px;align-items:center;margin:0 0 8px}.head div{flex:1}.head button{width:48px;padding:0;font-size:22px;flex:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}figure{margin:0}figure canvas{width:100%;display:block;border-radius:8px;background:#000}figure b{display:block;color:var(--ink);font-weight:600}figcaption{margin-top:5px}
+#sky canvas{max-height:78vh;object-fit:contain}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.row>*{flex:1 1 0;padding-inline:8px}#play{flex-basis:100%}
+label{display:block;margin:0 0 12px}label span{display:flex;justify-content:space-between;gap:10px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--sun);display:block}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--sun);flex:none;margin:0}.tick{display:flex;gap:10px;align-items:center;min-height:44px}
+details{border-block:1px solid var(--line);margin:0 0 14px}summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600}details[open] summary{margin-bottom:8px}
+#wait{height:4px;background:var(--lift);border-radius:2px;margin:0 0 10px}#wait i{display:block;height:100%;width:0;background:var(--sun);border-radius:2px}
+#six{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}#six button{padding:0;width:100%;height:auto;aspect-ratio:1;border-width:2px;overflow:hidden;background:#000}#six canvas{width:100%;display:block}#six .right{border-color:var(--sun)}#six .wrong{border-color:#ff7b6b}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 6px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}th{color:var(--dim);font-weight:500}
+ul{padding-left:20px;margin:0 0 12px}li{margin:0 0 6px}a{color:var(--ink)}.back{display:inline-flex;align-items:center;min-height:44px}
+</style></head><body><main>
+<p style="margin:0 0 6px"><a class="back" href="../">‹ Comet tool</a></p>
+<h1>See the faint dots</h1>
+<p class="ai">Flagged by AI, not confirmed as a comet</p>
+<p>One photo is too noisy to show these dots. So follow the dot and add the photos up. The noise fades and the dot stays. Tap one, then press Play.</p>
+<div class="strip" id="strip" role="group" aria-label="Pick a dot"></div>
+<div class="head"><button id="prev" aria-label="Previous dot">‹</button><div><h3 id="name">Loading</h3><small id="see"></small></div><button id="next" aria-label="Next dot">›</button></div>
+<div class="row" id="cams" role="group" aria-label="Camera"></div>
+<div class="row" role="group" aria-label="View"><button id="mAdd" aria-pressed="true">Hold it still</button><button id="mSky" aria-pressed="false">Watch it move</button></div>
+<div id="wait" role="progressbar" aria-label="Photos ready"><i></i></div>
+<div class="pair" id="two"><figure><canvas id="cDot" width="366" height="366" role="img" aria-label="The dot's path, added up"></canvas><figcaption><b>On the dot’s path</b><span id="tDot"></span></figcaption></figure><figure><canvas id="cEmp" width="366" height="366" role="img" aria-label="Empty sky, added up the same way"></canvas><figcaption><b>Empty sky beside it</b><span id="tEmp"></span></figcaption></figure></div>
+<figure id="sky" hidden><canvas id="cSky" role="img" aria-label="The dot moving across the sky"></canvas><figcaption id="tSky"></figcaption></figure>
+<label for="count"><span><b id="cName">Photos added</b><small id="cNum" aria-live="off"></small></span><input type="range" id="count" min="1" max="32" value="1"></label>
+<div class="row"><button class="main" id="play">Play</button><button id="mark" aria-pressed="false">Show me the dot</button><button id="other">Other empty sky</button></div>
+<details id="set"><summary>Settings</summary>
+<label for="hi"><span><b>Contrast</b><small id="hiN"></small></span><input type="range" id="hi" min="1" max="10" step="0.5" value="6.5"></label>
+<label for="smooth"><b>Smoothing</b><br><select id="smooth"><option value="fine">Fine, sharper</option><option value="normal" selected>Normal</option><option value="soft">Soft</option><option value="softer">Softer</option></select></label>
+<label for="win" id="winL"><span><b>Photos at a time, when it moves</b><small id="winN"></small></span><input type="range" id="win" min="1" max="24" value="16"></label>
+<label class="tick" for="stars"><input type="checkbox" id="stars" checked> Hide the stars</label>
+<button id="reset">Back to normal settings</button></details>
+<div id="twoCams" hidden><h2>Both cameras, all photos added</h2><div class="pair" id="both"></div><p class="dim">Two spacecraft, two cameras. A fault in one camera would not show in the other.</p></div>
+<p id="but"></p>
+<section><h2>Pick it out</h2>
+<p>A test for your own eyes. Six pictures. One may follow a dot, the rest are empty sky. Sometimes all six are empty. If there is a dot, it is in the middle.</p>
+<p id="gSay" aria-live="polite"><b>Round 1 of 12</b></p><div id="six"></div>
+<div class="row"><button id="none">All empty</button><button class="main" id="go" disabled>Next</button></div></section>
+<section><h2>What helped, and how much</h2>
+<p>How often the middle was the brightest spot in its small picture. SOLAR-1 photos.</p>
+<table><thead><tr><th>Photos added</th><th>22 AI dots</th><th>24 faint known comets</th><th>Empty sky</th></tr></thead><tbody id="tab"></tbody></table>
+<ul style="margin-top:14px"><li><b>Following and adding</b> does nearly all the work.</li><li><b>Hiding the stars</b> helps a little.</li><li><b>More smoothing</b> makes them harder to see.</li><li><b>Contrast</b> changes how it looks, not what is there.</li></ul></section>
+<section><h2>Seeing a dot does not make it a comet</h2>
+<p>We also added up 10 of the search’s false alarms the same way. 7 of 10 were brightest in the middle too. You can open two of them at the end of the row at the top, beside two faint known comets.</p>
+<p>These dots were picked because they add up bright. So they had to look good here. What counts more is a second camera, or another person finding the same thing.</p>
+<p class="dim">Nothing is drawn in or made brighter on the dot. Every spot in a picture gets the same treatment. The yellow marks only show when you ask for them. Known comets are labelled where our search found them, so one could be missing a label.</p>
+<p class="dim">Photos: NOAA, SOLAR-1 (CCOR-2) and GOES-19 (CCOR-1).</p></section>
+</main>
+<script src="core.js?v=20261228c"></script><script src="page.js?v=20261228c"></script></body></html>
