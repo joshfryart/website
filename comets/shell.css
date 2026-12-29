@@ -56,4 +56,4 @@ dialog::backdrop{background:#000a}h2{font-size:20px;line-height:1.25;margin:0 0 
 @media(max-width:460px){#nav a{width:40px}#nav button{font-size:14px;padding:0 3px}}@media(max-width:345px){#nav button{font-size:12.5px;padding:0 1px}}
 @media(max-width:420px){#note{flex-wrap:wrap}#line{flex:1 1 60%}#play{order:3;flex:1 1 100%}}
 @media(prefers-reduced-motion:reduce){summary svg{transition:none}}
-.see{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:8px;background:var(--sun);color:#1a1500;font-weight:600;text-decoration:none}
+.in a.see{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:8px;background:var(--sun);color:#1a1500;font-weight:600;text-decoration:none}
