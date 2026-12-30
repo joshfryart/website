@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comets in invisible light · Josh Fry Art</title><meta name="theme-color" content="#0b0b0d">
+<meta name="description" content="Comets in infrared, ultraviolet and X-ray, light that eyes cannot see. Turn colored layers on and off, blink them, or play the dates.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@88..100,400..700&display=swap"><link rel="stylesheet" href="page.css?v=20261230a">
+</head><body><main>
+<p class="up"><a class="back" href="../">‹ Comet tool</a> &nbsp; <a class="back" href="../overlay/">Overlay the cameras ›</a></p>
+<h1>Comets in invisible light</h1>
+<div class="head"><button id="prev" aria-label="Previous">‹</button><label class="vh" for="pick">What to look at</label><select id="pick"></select><button id="next" aria-label="Next">›</button></div>
+<p id="tag" class="ai"></p>
+<div id="box"><canvas id="view" width="720" height="720" role="img" aria-label="Layers laid over each other"></canvas><p id="wait" role="status">Loading</p></div>
+<p id="what" aria-live="polite"></p>
+<div id="time"><label for="frame"><span><b id="frameT">Date</b><small id="frameN"></small></span></label><input type="range" id="frame" min="0" max="0" value="0"></div>
+<div class="row"><button id="play">Play</button><button id="blink" aria-pressed="false">Blink layers</button><button id="ring" aria-pressed="true">Ring</button></div>
+<div id="layers"></div>
+<h2>What it shows</h2><div id="facts"></div>
+<details><summary>What this can’t do</summary>
+<p>None of these can check the 22 unexplained dots. X-ray and infrared telescopes never point that close to the Sun. The hydrogen maps are nearly all blank there. Ultraviolet pictures of the Sun failed our fair test.</p>
+<p>The colors are ours. Eyes can’t see any of this light. Each layer has its own brightness scale, so compare shape and size between layers, not strength.</p>
+<p>X-ray and hydrogen views show bright comets only. We tried radio and sound too. They showed nothing we could trust, so they have no view.</p>
+<p>The ring marks where NASA’s JPL says the comet was. It is drawn by the page. Nothing else is.</p></details>
+</main><script src="page.js?v=20261230a"></script></body></html>

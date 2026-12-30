@@ -1,0 +1,540 @@
+[
+{
+"key": "3i-dec",
+"title": "3I/ATLAS, Dec 2025 (infrared)",
+"tag": "Infrared · SPHEREx space telescope · Dec 8 to 15, 2025",
+"w": 121,
+"h": 121,
+"ring": [
+60,
+60,
+5
+],
+"bar": [
+19.5,
+"1 arcminute"
+],
+"what": "The visitor from another star, leaving. The dust makes a tail. The gases make round clouds.",
+"layers": [
+{
+"name": "Dust",
+"col": "#5aa0ff",
+"note": "0.75 to 1.75 micron, sunlight off dust",
+"f": "3i-dec-dust.webp"
+},
+{
+"name": "Carbon dioxide",
+"col": "#ff9628",
+"note": "4.21 to 4.31 micron",
+"f": "3i-dec-co2.webp"
+},
+{
+"name": "Water",
+"col": "#46d278",
+"on": 0,
+"note": "2.62 to 2.80 micron",
+"f": "3i-dec-water.webp"
+},
+{
+"name": "Carbon monoxide",
+"col": "#e650be",
+"on": 0,
+"note": "4.60 to 4.75 micron",
+"f": "3i-dec-co.webp"
+}
+],
+"facts": [
+"Dust reflects sunlight. Each gas glows at its own exact color.",
+"Lined up by each photo’s own pointing data. The light peaks within 1 pixel of the JPL place in all four layers.",
+"The other spots are stars."
+]
+},
+{
+"key": "3i-aug",
+"title": "3I/ATLAS, Aug 2025 (infrared)",
+"tag": "Infrared · SPHEREx space telescope · Aug 1 to 15, 2025",
+"w": 121,
+"h": 121,
+"ring": [
+60,
+60,
+5
+],
+"bar": [
+19.5,
+"1 arcminute"
+],
+"what": "The same comet on its way in, 3 to 3.5 times Earth’s distance from the Sun. Almost no dust shows, but a big carbon dioxide cloud does.",
+"layers": [
+{
+"name": "Dust",
+"col": "#5aa0ff",
+"note": "0.75 to 1.75 micron",
+"f": "3i-aug-dust.webp"
+},
+{
+"name": "Carbon dioxide",
+"col": "#ff9628",
+"note": "4.21 to 4.31 micron",
+"f": "3i-aug-co2.webp"
+}
+],
+"facts": [
+"Lined up the same way. Both layers peak on the JPL place.",
+"Published work found the same cloud."
+]
+},
+{
+"key": "maps",
+"title": "MAPS, a sungrazer (infrared)",
+"tag": "Infrared · Feb 7, 2026 · found by looking, not a planned test",
+"w": 121,
+"h": 121,
+"ring": [
+60,
+60,
+6
+],
+"bar": [
+19.5,
+"1 arcminute"
+],
+"what": "C/2026 A1 (MAPS), 56 days before its end at the Sun. It lights up only in the color of water.",
+"layers": [
+{
+"name": "Beside water’s color",
+"col": "#5aa0ff",
+"note": "2.49 micron",
+"f": "maps-1.webp"
+},
+{
+"name": "In water’s color",
+"col": "#ff9628",
+"note": "2.70 micron, about 6 minutes later",
+"f": "maps-4.webp"
+}
+],
+"facts": [
+"The page follows the comet. It moved between the two photos, so each star shows as a blue and orange pair. The comet has no blue partner.",
+"Small dark patches are bad camera pixels.",
+"This is the one sungrazer we saw. It was found after looking at the pictures, so it is not proof of a method."
+]
+},
+{
+"key": "a6",
+"title": "Lemmon’s hydrogen cloud (ultraviolet)",
+"tag": "Ultraviolet · SOHO SWAN all-sky map",
+"w": 516,
+"h": 340,
+"fr": [
+{
+"t": "Sep 20, 2025",
+"ring": [
+333.8,
+137.4,
+13
+],
+"f": [
+null,
+"swan-0920.webp"
+]
+},
+{
+"t": "Sep 22, 2025",
+"ring": [
+331.6,
+135.5,
+13
+],
+"f": [
+null,
+"swan-0922.webp"
+]
+},
+{
+"t": "Sep 24, 2025",
+"ring": [
+329.2,
+133.5,
+13
+],
+"f": [
+null,
+"swan-0924.webp"
+]
+},
+{
+"t": "Sep 28, 2025",
+"ring": [
+323.6,
+128.8,
+13
+],
+"f": [
+null,
+"swan-0928.webp"
+]
+},
+{
+"t": "Sep 30, 2025",
+"ring": [
+320.2,
+126.0,
+13
+],
+"f": [
+null,
+"swan-0930.webp"
+]
+},
+{
+"t": "Oct 4, 2025",
+"ring": [
+311.9,
+119.6,
+13
+],
+"f": [
+null,
+"swan-1004.webp"
+]
+},
+{
+"t": "Oct 8, 2025",
+"ring": [
+300.8,
+111.8,
+13
+],
+"f": [
+null,
+"swan-1008.webp"
+]
+},
+{
+"t": "Oct 10, 2025",
+"ring": [
+294.0,
+107.4,
+13
+],
+"f": [
+null,
+"swan-1010.webp"
+]
+},
+{
+"t": "Oct 12, 2025",
+"ring": [
+286.1,
+102.9,
+13
+],
+"f": [
+null,
+"swan-1012.webp"
+]
+},
+{
+"t": "Oct 14, 2025",
+"ring": [
+277.0,
+98.6,
+13
+],
+"f": [
+null,
+"swan-1014.webp"
+]
+},
+{
+"t": "Oct 16, 2025",
+"ring": [
+266.9,
+94.9,
+13
+],
+"f": [
+null,
+"swan-1016.webp"
+]
+},
+{
+"t": "Oct 20, 2025",
+"ring": [
+243.6,
+92.1,
+13
+],
+"f": [
+null,
+"swan-1020.webp"
+]
+},
+{
+"t": "Oct 22, 2025",
+"ring": [
+230.9,
+94.2,
+13
+],
+"f": [
+null,
+"swan-1022.webp"
+]
+},
+{
+"t": "Oct 24, 2025",
+"ring": [
+217.9,
+98.5,
+13
+],
+"f": [
+null,
+"swan-1024.webp"
+]
+},
+{
+"t": "Oct 26, 2025",
+"ring": [
+205.4,
+104.5,
+13
+],
+"f": [
+null,
+"swan-1026.webp"
+]
+},
+{
+"t": "Oct 28, 2025",
+"ring": [
+193.9,
+111.2,
+13
+],
+"f": [
+null,
+"swan-1028.webp"
+]
+},
+{
+"t": "Oct 30, 2025",
+"ring": [
+183.8,
+118.1,
+13
+],
+"f": [
+null,
+"swan-1030.webp"
+]
+},
+{
+"t": "Nov 1, 2025",
+"ring": [
+175.3,
+124.8,
+13
+],
+"f": [
+null,
+"swan-1101.webp"
+]
+},
+{
+"t": "Nov 3, 2025",
+"ring": [
+168.3,
+131.0,
+13
+],
+"f": [
+null,
+"swan-1103.webp"
+]
+},
+{
+"t": "Nov 5, 2025",
+"ring": [
+162.6,
+136.6,
+13
+],
+"f": [
+null,
+"swan-1105.webp"
+]
+},
+{
+"t": "Nov 7, 2025",
+"ring": [
+158.2,
+141.8,
+13
+],
+"f": [
+null,
+"swan-1107.webp"
+]
+}
+],
+"start": 11,
+"what": "The whole sky in hydrogen’s ultraviolet glow. Press Play and comet C/2025 A6 (Lemmon) crosses it.",
+"layers": [
+{
+"name": "Usual sky",
+"col": "#5aa0ff",
+"k": 0.55,
+"note": "middle value of maps from Aug 2025 to Jan 2026",
+"f": "swan-sky.webp"
+},
+{
+"name": "Extra glow that day",
+"col": "#ff9628",
+"note": "that day minus the usual sky"
+}
+],
+"facts": [
+"Sunlight breaks the comet’s water apart. The hydrogen spreads into a cloud millions of km wide and glows.",
+"On 52 other comets: 15 of the 45 we could measure showed up. They were mostly the bright ones.",
+"Days when the comet was in the blank part near the Sun are left out. Other orange specks are changing stars and map edges."
+]
+},
+{
+"key": "n3",
+"title": "N3 crossing the Sun (ultraviolet)",
+"tag": "Extreme ultraviolet · SDO · Jul 5 and 6, 2011",
+"w": 121,
+"h": 121,
+"bar": [
+40,
+"100 arcseconds"
+],
+"fr": [
+{
+"t": "23:48 UTC",
+"ring": [
+60,
+60,
+8
+],
+"f": [
+"n3-2348-sun.webp",
+"n3-2348.webp"
+]
+},
+{
+"t": "23:52 UTC",
+"ring": [
+60,
+60,
+8
+],
+"f": [
+"n3-2352-sun.webp",
+"n3-2352.webp"
+]
+},
+{
+"t": "23:56 UTC",
+"ring": [
+60,
+60,
+8
+],
+"f": [
+"n3-2356-sun.webp",
+"n3-2356.webp"
+]
+},
+{
+"t": "00:00 UTC",
+"ring": [
+60,
+60,
+8
+],
+"f": [
+"n3-0000-sun.webp",
+"n3-0000.webp"
+]
+},
+{
+"t": "00:04 UTC",
+"ring": [
+60,
+60,
+8
+],
+"f": [
+"n3-0004-sun.webp",
+"n3-0004.webp"
+]
+},
+{
+"t": "00:08 UTC",
+"ring": [
+60,
+60,
+8
+],
+"f": [
+"n3-0008-sun.webp",
+"n3-0008.webp"
+]
+}
+],
+"start": 1,
+"what": "Comet C/2011 N3 falling across the Sun’s face. Look for the short flat orange streak just right of the ring at 23:52 and 23:56.",
+"layers": [
+{
+"name": "Sun",
+"col": "#5aa0ff",
+"note": "17.1 nm, gas near 1 million degrees",
+"k": 0.7
+},
+{
+"name": "What changed",
+"col": "#ff9628",
+"note": "that photo minus the ones 4 minutes before and after"
+}
+],
+"facts": [
+"The Sun’s hot outer layer strips and lights the comet’s gas, so the glow trails behind the comet’s place. It fades by 00:04. The trail beat the same path at 32 other times.",
+"We used this comet to build the method, so it does not count as a test. The fair test failed: 0 of 2 bright comets, and 7 of 25 faint ones where luck gives 5.",
+"All other orange specks are the Sun’s own flicker."
+]
+},
+{
+"key": "hyak",
+"title": "Hyakutake (X-ray)",
+"tag": "X-ray · ROSAT satellite · Mar 27, 1996",
+"w": 160,
+"h": 160,
+"ring": [
+80,
+80,
+5
+],
+"bar": [
+70.9,
+"100,000 km"
+],
+"what": "X-rays from comet Hyakutake. The glow is not on the comet but beside it, on the side that faces the Sun (right).",
+"layers": [
+{
+"name": "X-rays",
+"col": "#ffb45a",
+"note": "0.25 to 0.9 keV, smoothed",
+"f": "hyak-x.webp"
+}
+],
+"facts": [
+"The solar wind hits the comet’s gas, steals electrons and gives off X-rays.",
+"Used to build the method, so not counted. On other comets 14 of 28 tries were seen, 11 comets.",
+"The dark corners are outside the telescope’s view."
+]
+}
+]
